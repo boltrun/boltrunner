@@ -443,7 +443,12 @@
       "height": 1254,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 1,
@@ -454,7 +459,12 @@
       "height": 1254,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 2,
@@ -465,7 +475,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 3,
@@ -476,7 +491,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 4,
@@ -487,7 +507,12 @@
       "height": 256,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 5,
@@ -498,7 +523,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 6,
@@ -509,7 +539,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 7,
@@ -520,7 +555,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 8,
@@ -531,7 +571,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 9,
@@ -542,7 +587,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 10,
@@ -553,7 +603,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 11,
@@ -564,7 +619,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     },
     {
       "id": 12,
@@ -575,7 +635,12 @@
       "height": 64,
       "emissive": false,
       "alpha": false,
-      "blend": false
+      "blend": false,
+      "uv_scroll": [
+        0.0,
+        0.0
+      ],
+      "water": false
     }
   ],
   "counts": {
