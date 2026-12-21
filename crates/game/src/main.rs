@@ -14,6 +14,7 @@ mod map_decor;
 mod map_menu;
 mod mipmaps;
 mod nameplates;
+mod player_settings;
 mod powerups;
 mod projectile_visual;
 mod reload_animation;

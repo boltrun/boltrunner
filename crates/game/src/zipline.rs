@@ -1,3 +1,4 @@
+use crate::player_settings::{Control, PlayerSettings};
 use bevy::{light::NotShadowCaster, prelude::*};
 use boltrunner_client::Session;
 use boltrunner_shared::{
@@ -186,6 +187,7 @@ fn trolleys(
     }
 }
 fn hint(
+    settings: Res<PlayerSettings>,
     session: Res<Session>,
     look: Res<crate::view::Look>,
     local: Query<&PlayerState, With<Predicted>>,
@@ -202,11 +204,18 @@ fn hint(
             return None;
         }
         if state.zipline.ride.is_some() {
-            Some("Space / Shift — jump off")
+            Some(format!(
+                "{} / {} — jump off",
+                settings.label(Control::Jump),
+                settings.label(Control::Dash)
+            ))
         } else if boltrunner_shared::zipline::nearby(level::world(), &level::data().triggers, state)
             .is_some()
         {
-            Some("E — ride zipline")
+            Some(format!(
+                "{} — ride zipline",
+                settings.label(Control::Interact)
+            ))
         } else {
             None
         }
@@ -216,5 +225,8 @@ fn hint(
     } else {
         Display::None
     };
-    text.0 = message.unwrap_or_default().into();
+    let message = message.unwrap_or_default();
+    if text.0 != message {
+        text.0 = message;
+    }
 }

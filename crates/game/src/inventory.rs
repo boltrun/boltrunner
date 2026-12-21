@@ -267,6 +267,7 @@ fn prompt(
 }
 
 fn weapon_status(
+    settings: Res<crate::player_settings::PlayerSettings>,
     session: Res<boltrunner_client::Session>,
     players: Query<&PlayerState, With<Predicted>>,
     time: Res<Time<Real>>,
@@ -319,7 +320,8 @@ fn weapon_status(
             state.weapon.reload_ticks as f64 / boltrunner_shared::TICK_HZ
         );
     } else if state.weapon.selected.ammo_limit(state.tuning).is_some() {
-        text.push_str("R · reload · ∞ reserve\n");
+        let key = settings.label(crate::player_settings::Control::Reload);
+        let _ = writeln!(text, "{key} · reload · ∞ reserve");
     }
     use boltrunner_shared::arsenal::WeaponKind;
     if state.weapon.selected == WeaponKind::MachineGun {

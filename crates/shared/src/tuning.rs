@@ -601,8 +601,6 @@ tuning_parameters! {
  }
  presentation: PresentationTuning {
     DroneBlastViewTime => drone_blast_view_time: f32 = 1.25, Drone, 0.0, 30.0, "seconds", "Duration of the third-person view of your drone's explosion. Zero disables this camera; damage and respawn timing are independent.";
-    CameraFov => camera_fov: f32 = 90.0, Camera, 10.0, 160.0, "degrees", "Vertical field of view for the world camera.";
-    MouseSensitivity => mouse_sensitivity: f32 = 0.002, Camera, 0.0, 0.1, "radians/pixel", "Mouse turn sensitivity, applied to all players.";
     CameraRadius => camera_collision_radius: f32 = 0.15, Camera, 0.001, 3.0, "units", "Camera collision sphere used for presentation smoothing and the death camera.";
     DeathDistance => death_camera_distance: f32 = 4.0, DeathCamera, 0.0, 30.0, "units", "Distance pulled back during the existing death camera animation.";
     DeathHeight => death_camera_height: f32 = 1.0, DeathCamera, -10.0, 30.0, "units", "Vertical offset added during the existing death camera animation.";
