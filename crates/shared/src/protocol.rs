@@ -18,12 +18,31 @@ pub struct JoinRequest {
     pub map_revision: u64,
     pub nickname: String,
     pub color: u8,
-    pub character: String,
+    pub character: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct JoinRejected {
     pub reason: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LobbyAdmitted {
+    pub member: u64,
+    pub character: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LobbyAction {
+    Ready(bool),
+    Start,
+    Leave,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LobbyCommand {
+    pub member: u64,
+    pub action: LobbyAction,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -283,6 +302,10 @@ impl Plugin for ProtocolPlugin {
             .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<JoinRejected>()
             .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<LobbyAdmitted>()
+            .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<LobbyCommand>()
+            .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<crate::characters::ChangeCharacter>()
             .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<crate::characters::CharacterReply>()

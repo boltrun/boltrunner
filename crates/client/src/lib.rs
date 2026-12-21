@@ -5,7 +5,10 @@ pub mod tuning;
 use bevy::prelude::*;
 use boltrunner_shared::{
     PlayerId, PlayerInput, PlayerState, ProtocolPlugin, TICK_DURATION, movement,
-    protocol::{JoinRejected, JoinRequest, LobbyChannel, PlayerName},
+    protocol::{
+        JoinRejected, JoinRequest, LobbyAction, LobbyAdmitted, LobbyChannel, LobbyCommand,
+        PlayerName,
+    },
 };
 use lightyear::interpolation::timeline::InterpolationConfig;
 use lightyear::prelude::{client::*, input::native::*, *};
@@ -59,6 +62,7 @@ impl Plugin for GameNetworkingPlugin {
         .add_plugins(maps::MapsPlugin)
         .add_plugins(characters::CharactersPlugin)
         .add_observer(join_game)
+        .add_observer(control_lobby)
         .add_systems(Startup, start_lobby)
         .add_systems(Update, (update_session, send_join, maintain_lobby).chain())
         .add_systems(PreUpdate, attach_input)
@@ -72,6 +76,7 @@ pub enum SessionPhase {
     #[default]
     Title,
     Connecting,
+    Lobby,
     Playing,
 }
 
@@ -81,8 +86,10 @@ pub struct Session {
     pub nickname: String,
     pub color: u8,
     pub character: String,
+    pub character_choice: Option<String>,
     pub error: Option<String>,
     pub lobby_ready: bool,
+    pub lobby_member: Option<u64>,
     pub map: Option<String>,
     pub map_ready: bool,
     pub map_revision: Option<u64>,
@@ -102,6 +109,32 @@ impl Session {
 pub struct JoinGame {
     pub nickname: String,
     pub color: u8,
+}
+
+#[derive(Event)]
+pub struct ControlLobby(pub LobbyAction);
+
+fn control_lobby(
+    event: On<ControlLobby>,
+    mut session: ResMut<Session>,
+    mut connections: Query<&mut MessageSender<LobbyCommand>, (With<Client>, With<Connected>)>,
+) {
+    if session.phase != SessionPhase::Lobby {
+        return;
+    }
+    let (Some(member), Some(connection)) = (session.lobby_member, session.connection) else {
+        return;
+    };
+    if let Ok(mut sender) = connections.get_mut(connection) {
+        sender.send::<LobbyChannel>(LobbyCommand {
+            member,
+            action: event.0,
+        });
+        if event.0 == LobbyAction::Leave {
+            session.lobby_member = None;
+            session.phase = SessionPhase::Title;
+        }
+    }
 }
 
 fn start_lobby(mut commands: Commands, url: Res<ServerUrl>, mut session: ResMut<Session>) {
@@ -180,7 +213,7 @@ fn send_join(
             map_revision: session.map_revision.expect("server map revision"),
             nickname: session.nickname.clone(),
             color: session.color,
-            character: session.character.clone(),
+            character: session.character_choice.clone(),
         });
         session.join_sent = true;
     }
@@ -206,6 +239,7 @@ pub fn update_session(
         (
             Option<&Disconnected>,
             Option<&mut MessageReceiver<JoinRejected>>,
+            Option<&mut MessageReceiver<LobbyAdmitted>>,
         ),
         With<Client>,
     >,
@@ -227,10 +261,19 @@ pub fn update_session(
     let mut changing = None;
     let mut rejection = None;
     let mut failure = None;
-    if let Ok((disconnected, replies)) = connections.get_mut(entity) {
+    if let Ok((disconnected, replies, admitted)) = connections.get_mut(entity) {
         if let Some(mut replies) = replies {
             for reply in replies.receive() {
                 rejection = Some(reply.reason);
+            }
+        }
+        if let Some(mut admitted) = admitted {
+            for LobbyAdmitted { member, character } in admitted.receive() {
+                if session.phase == SessionPhase::Connecting {
+                    session.lobby_member = Some(member);
+                    session.character = character;
+                    session.phase = SessionPhase::Lobby;
+                }
             }
         }
         if disconnected.is_some() {
@@ -270,19 +313,32 @@ pub fn update_session(
         if !session.lobby_ready || session.map_ready {
             session.elapsed += time.delta_secs();
         }
-        if let Some((name, color, character)) = players.iter().next() {
+        if session.elapsed >= 15.0 {
+            failure = Some("Connection timed out. Check the server and try again.".into());
+        }
+    }
+    if failure.is_none()
+        && let Ok(round) = rounds.single()
+    {
+        if session.phase == SessionPhase::Lobby
+            && !round.waiting
+            && let Some((name, color, character)) = players.iter().next()
+        {
             session.nickname = name.0.clone();
             session.color = color.0;
             session.character = character.0.clone();
             session.phase = SessionPhase::Playing;
-        } else if session.elapsed >= 15.0 && failure.is_none() {
-            failure = Some("Connection timed out. Check the server and try again.".into());
+        } else if session.is_playing() && round.waiting {
+            session.phase = SessionPhase::Lobby;
+            shots.0.clear();
         }
     }
     if session.is_playing()
         && let Some((_, _, character)) = players.iter().next()
+        && session.character != character.0
     {
         session.character = character.0.clone();
+        session.character_choice = Some(character.0.clone());
     }
     if let Some(error) = failure {
         let show_error = session.phase != SessionPhase::Title;
@@ -293,6 +349,7 @@ pub fn update_session(
         }
         shots.0.clear();
         session.connection = None;
+        session.lobby_member = None;
         session.map = None;
         session.map_revision = None;
         session.map_ready = false;

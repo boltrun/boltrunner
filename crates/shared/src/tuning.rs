@@ -553,16 +553,16 @@ tuning_parameters! {
     PickupRadius => pickup_radius: f32 = 1.05, PickupSpawning, 0.0, 10.0, "units", "Player-center distance for collecting a pickup. Walls still block collection.";
  }
  bots: BotTuning {
-    BotCount => bot_count: i64 = crate::player_color::PALETTE.len() as i64, Bots, 0.0, crate::player_color::PALETTE.len() as f64, "bots", "Requested server-controlled opponents. Defaults to filling every available place, limited by server capacity and free palette colors. Zero disables bots. Humans always take priority over bots for colors and places.";
-    BotReactionTime => bot_reaction_time: f32 = 0.3, BotPerception, 0.0, 5.0, "seconds", "Base visible time before firing, with up to 25% extra per bot. Losing sight requires a fresh reaction delay. Evaluated at the decision interval.";
+    BotCount => bot_count: i64 = 3, Bots, 0.0, crate::player_color::PALETTE.len() as f64, "bots", "Requested server-controlled opponents. Limited by server capacity and free palette colors. Zero disables bots. Humans always take priority over bots for colors and places.";
+    BotReactionTime => bot_reaction_time: f32 = 0.65, BotPerception, 0.0, 5.0, "seconds", "Base visible time before firing, with up to 25% extra per bot. Losing sight requires a fresh reaction delay. Evaluated at the decision interval.";
     BotDetectionRange => bot_detection_range: f32 = 55.0, BotPerception, 0.0, 500.0, "units", "Maximum distance for detecting visible opponents. Walls always block detection.";
     BotDetectionFov => bot_detection_fov: f32 = 120.0, BotPerception, 0.0, 360.0, "degrees", "Full field of view centered on the current look direction. 360 detects opponents in every direction.";
     BotTargetMemory => bot_target_memory: f32 = 3.0, BotPerception, 0.0, 30.0, "seconds", "Time to remember the previous opponent for target priority. Reacquisition still requires reaction time and never reveals hidden positions.";
-    BotAimError => bot_aim_error: f32 = 1.8, BotAim, 0.0, 45.0, "degrees", "Horizontal and vertical aim error, varied between bots. Zero removes deliberate error.";
-    BotTurnSpeed => bot_turn_speed: f32 = 240.0, BotAim, 0.0, 1440.0, "degrees/s", "Maximum yaw and pitch tracking speed; zero stops turning.";
+    BotAimError => bot_aim_error: f32 = 4.5, BotAim, 0.0, 45.0, "degrees", "Horizontal and vertical aim error, varied between bots. Zero removes deliberate error.";
+    BotTurnSpeed => bot_turn_speed: f32 = 125.0, BotAim, 0.0, 1440.0, "degrees/s", "Maximum yaw and pitch tracking speed; zero stops turning.";
     BotFireTolerance => bot_fire_tolerance: f32 = 3.0, BotAim, 0.0, 90.0, "degrees", "Maximum remaining yaw and pitch aiming error at which firing is allowed.";
     BotAimHeight => bot_aim_height: f32 = 0.65, BotAim, 0.0, 1.0, "fraction", "Aim point above target feet as a fraction of target capsule height.";
-    BotLeadFactor => bot_lead_factor: f32 = 0.65, BotAim, 0.0, 2.0, "multiplier", "Fraction of visible target velocity used to lead projectile shots.";
+    BotLeadFactor => bot_lead_factor: f32 = 0.35, BotAim, 0.0, 2.0, "multiplier", "Fraction of visible target velocity used to lead projectile shots.";
     BotLeadTime => bot_lead_time: f32 = 0.4, BotAim, 0.0, 3.0, "seconds", "Maximum projectile flight time considered for leading the target.";
     BotAimYawFrequency => bot_aim_yaw_frequency: f32 = 4.3, BotAim, 0.0, 30.0, "radians/s", "Horizontal oscillation speed of deliberate aiming error.";
     BotAimPitchFrequency => bot_aim_pitch_frequency: f32 = 3.1, BotAim, 0.0, 30.0, "radians/s", "Vertical oscillation speed of deliberate aiming error.";

@@ -9,6 +9,7 @@ mod hud;
 mod hud_font;
 mod inventory;
 mod loading;
+mod lobby;
 mod map;
 mod map_decor;
 mod map_menu;
@@ -62,6 +63,7 @@ fn main() -> AppExit {
             character_menu::CharacterMenuPlugin,
             loading::LoadingPlugin,
             title::TitlePlugin,
+            lobby::LobbyPlugin,
             hud::HudPlugin,
             MaterialPlugin::<baked_material::BakedMaterial>::default(),
             view::ViewPlugin,
