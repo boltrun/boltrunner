@@ -17,7 +17,7 @@ impl Plugin for TitlePlugin {
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
-                (edit, present)
+                (edit, navigate, present, highlight_menu_buttons)
                     .chain()
                     .after(boltrunner_client::update_session),
             );
@@ -31,9 +31,20 @@ struct NicknameDraft {
     error: Option<String>,
     selected: bool,
     composing: bool,
+    setup_open: bool,
 }
 #[derive(Component)]
 struct TitleScreen;
+#[derive(Component)]
+struct MainMenu;
+#[derive(Component)]
+struct PlayerSetup;
+#[derive(Component)]
+struct OpenPlayerSetup;
+#[derive(Component)]
+struct BackToMenu;
+#[derive(Component)]
+struct MenuButtonColor(Color);
 #[derive(Component)]
 struct NicknameText;
 #[derive(Component)]
@@ -61,26 +72,60 @@ fn setup(mut commands: Commands) {
                 padding: UiRect::all(px(24)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.035, 0.045, 0.06)),
+            BackgroundColor(Color::srgb(0.028, 0.04, 0.066)),
         ))
         .with_children(|root| {
-            root.spawn(Node {
-                width: px(420),
-                max_width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(18),
-                ..default()
-            })
-            .with_children(|panel| {
-                panel.spawn((
+            root.spawn((
+                MainMenu,
+                Node {
+                    width: px(420),
+                    max_width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexStart,
+                    row_gap: px(16),
+                    padding: UiRect::axes(px(24), px(32)),
+                    border: UiRect::left(px(4)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.34, 0.92, 0.86)),
+                BackgroundColor(Color::srgb(0.055, 0.082, 0.12)),
+            ))
+            .with_children(|menu| {
+                menu.spawn((
                     Text::new("BOLTRUNNER"),
                     TextFont {
-                        font_size: FontSize::Px(42.0),
+                        font_size: FontSize::Px(32.0),
                         ..default()
                     },
-                    TextLayout::justify(Justify::Center),
-                    Node {
-                        width: percent(100),
+                    TextColor(Color::srgb(0.91, 0.98, 1.0)),
+                ));
+                menu.spawn(menu_button(
+                    "Play",
+                    OpenPlayerSetup,
+                    Color::srgb(0.12, 0.4, 0.46),
+                ));
+                menu.spawn(menu_button(
+                    "Characters",
+                    crate::character_menu::OpenCharacters,
+                    Color::srgb(0.09, 0.16, 0.21),
+                ));
+            });
+            root.spawn((
+                PlayerSetup,
+                Node {
+                    display: Display::None,
+                    width: px(420),
+                    max_width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(14),
+                    ..default()
+                },
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    Text::new("Player setup"),
+                    TextFont {
+                        font_size: FontSize::Px(30.0),
                         ..default()
                     },
                 ));
@@ -109,7 +154,7 @@ fn setup(mut commands: Commands) {
                     .spawn(Node {
                         width: percent(100),
                         flex_direction: FlexDirection::Row,
-                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: px(6),
                         ..default()
                     })
                     .with_children(|row| {
@@ -119,7 +164,8 @@ fn setup(mut commands: Commands) {
                                 Button,
                                 ColorChoice(index as u8),
                                 Node {
-                                    width: px(38),
+                                    flex_basis: px(0),
+                                    flex_grow: 1.0,
                                     height: px(38),
                                     border: UiRect::all(px(3)),
                                     align_items: AlignItems::Center,
@@ -184,7 +230,7 @@ fn setup(mut commands: Commands) {
                     .with_children(|button| {
                         button.spawn((
                             PlayLabel,
-                            Text::new("Play"),
+                            Text::new("Join match"),
                             TextFont {
                                 font_size: FontSize::Px(22.0),
                                 ..default()
@@ -204,8 +250,78 @@ fn setup(mut commands: Commands) {
                     },
                     TextColor(Color::srgb(1.0, 0.65, 0.5)),
                 ));
+                panel.spawn(menu_button(
+                    "Back",
+                    BackToMenu,
+                    Color::srgb(0.09, 0.16, 0.21),
+                ));
             });
         });
+}
+
+fn menu_button(label: &'static str, action: impl Component, color: Color) -> impl Bundle {
+    (
+        Button,
+        action,
+        MenuButtonColor(color),
+        Node {
+            width: percent(100),
+            min_height: px(48),
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(px(16)),
+            ..default()
+        },
+        BackgroundColor(color),
+        children![(
+            Text::new(label),
+            TextFont {
+                font_size: FontSize::Px(18.0),
+                ..default()
+            },
+        )],
+    )
+}
+
+fn highlight_menu_buttons(
+    mut buttons: Query<
+        (&Interaction, &MenuButtonColor, &mut BackgroundColor),
+        Changed<Interaction>,
+    >,
+) {
+    for (interaction, base, mut background) in &mut buttons {
+        background.0 = match interaction {
+            Interaction::None => base.0,
+            Interaction::Hovered => base.0.mix(&Color::WHITE, 0.12),
+            Interaction::Pressed => base.0.mix(&Color::WHITE, 0.22),
+        };
+    }
+}
+
+fn navigate(
+    mut draft: ResMut<NicknameDraft>,
+    session: Res<Session>,
+    loading: Res<crate::loading::LoadingProgress>,
+    characters: Res<crate::character_menu::CharacterMenu>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Query<
+        (&Interaction, Has<OpenPlayerSetup>),
+        (
+            Changed<Interaction>,
+            Or<(With<OpenPlayerSetup>, With<BackToMenu>)>,
+        ),
+    >,
+) {
+    if session.phase != SessionPhase::Title || loading.percent != 100 || characters.open {
+        return;
+    }
+    let action = buttons.iter().find_map(|(interaction, opens_setup)| {
+        (*interaction == Interaction::Pressed).then_some(opens_setup)
+    });
+    if let Some(open) = action {
+        draft.setup_open = open;
+    } else if !draft.setup_open && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+        draft.setup_open = true;
+    }
 }
 
 fn edit(
@@ -227,9 +343,16 @@ fn edit(
         ),
     >,
 ) {
-    if session.phase != SessionPhase::Title || loading.percent != 100 || characters.open {
+    if session.phase != SessionPhase::Title
+        || loading.percent != 100
+        || characters.open
+        || !draft.setup_open
+    {
         keyboard.clear();
         ime.clear();
+        if draft.composing {
+            draft.composing = false;
+        }
         return;
     }
     let occupied = occupied_colors(&colors);
@@ -367,7 +490,22 @@ fn present(
     session: Res<Session>,
     draft: Res<NicknameDraft>,
     mut screen: Single<&mut Node, With<TitleScreen>>,
-    mut error_node: Single<&mut Node, (With<StatusText>, Without<TitleScreen>)>,
+    mut pages: Query<
+        (&mut Node, Has<PlayerSetup>),
+        (
+            Without<TitleScreen>,
+            Or<(With<MainMenu>, With<PlayerSetup>)>,
+        ),
+    >,
+    mut error_node: Single<
+        &mut Node,
+        (
+            With<StatusText>,
+            Without<TitleScreen>,
+            Without<MainMenu>,
+            Without<PlayerSetup>,
+        ),
+    >,
     mut swatches: Query<(&ColorChoice, &mut BorderColor, &mut BackgroundColor)>,
     mut texts: Query<(
         &mut Text,
@@ -396,6 +534,13 @@ fn present(
         return;
     }
     *previous_occupied = occupied;
+    for (mut node, setup) in &mut pages {
+        node.display = if setup == draft.setup_open {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
     error_node.display = if draft.error.is_some()
         || session.error.is_some()
         || (!session.lobby_ready && session.phase == SessionPhase::Title)
@@ -461,7 +606,7 @@ fn present(
             text.0 = if session.phase == SessionPhase::Connecting || !session.lobby_ready {
                 "Connecting..."
             } else {
-                "Play"
+                "Join match"
             }
             .into();
         } else if let Some(mark) = mark {
