@@ -2,7 +2,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-pub const PALETTE: [[f32; 3]; 8] = [
+pub const PALETTE: [[f32; 3]; 9] = [
     [1.00, 0.35, 0.18], // coral
     [0.20, 0.78, 0.95], // cyan
     [0.45, 0.88, 0.45], // green
@@ -11,6 +11,7 @@ pub const PALETTE: [[f32; 3]; 8] = [
     [1.00, 0.48, 0.73], // pink
     [0.38, 0.58, 1.00], // blue
     [0.96, 0.94, 0.76], // ivory
+    [0.10, 0.70, 0.52], // teal
 ];
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
