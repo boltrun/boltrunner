@@ -14,10 +14,17 @@ pub struct TitlePlugin;
 impl Plugin for TitlePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NicknameDraft>()
+            .insert_resource(crate::player_settings::PlayerSettings::load())
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
-                (edit, navigate, present, highlight_menu_buttons)
+                (
+                    edit,
+                    navigate,
+                    crate::player_settings::edit,
+                    present,
+                    highlight_menu_buttons,
+                )
                     .chain()
                     .after(boltrunner_client::update_session),
             );
@@ -25,24 +32,26 @@ impl Plugin for TitlePlugin {
 }
 
 #[derive(Resource, Default)]
-struct NicknameDraft {
+pub(crate) struct NicknameDraft {
     value: String,
     color: u8,
     error: Option<String>,
     selected: bool,
     composing: bool,
-    setup_open: bool,
+    pub(crate) page: TitlePage,
 }
 #[derive(Component)]
 struct TitleScreen;
+#[derive(Component, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum TitlePage {
+    #[default]
+    Main,
+    Setup,
+    Settings,
+}
+
 #[derive(Component)]
-struct MainMenu;
-#[derive(Component)]
-struct PlayerSetup;
-#[derive(Component)]
-struct OpenPlayerSetup;
-#[derive(Component)]
-struct BackToMenu;
+pub(crate) struct NavigateTo(pub TitlePage);
 #[derive(Component)]
 struct MenuButtonColor(Color);
 #[derive(Component)]
@@ -76,7 +85,7 @@ fn setup(mut commands: Commands) {
         ))
         .with_children(|root| {
             root.spawn((
-                MainMenu,
+                TitlePage::Main,
                 Node {
                     width: px(420),
                     max_width: percent(100),
@@ -101,8 +110,13 @@ fn setup(mut commands: Commands) {
                 ));
                 menu.spawn(menu_button(
                     "Play",
-                    OpenPlayerSetup,
+                    NavigateTo(TitlePage::Setup),
                     Color::srgb(0.12, 0.4, 0.46),
+                ));
+                menu.spawn(menu_button(
+                    "Settings",
+                    NavigateTo(TitlePage::Settings),
+                    Color::srgb(0.09, 0.16, 0.21),
                 ));
                 menu.spawn(menu_button(
                     "Characters",
@@ -111,7 +125,7 @@ fn setup(mut commands: Commands) {
                 ));
             });
             root.spawn((
-                PlayerSetup,
+                TitlePage::Setup,
                 Node {
                     display: Display::None,
                     width: px(420),
@@ -252,14 +266,27 @@ fn setup(mut commands: Commands) {
                 ));
                 panel.spawn(menu_button(
                     "Back",
-                    BackToMenu,
+                    NavigateTo(TitlePage::Main),
                     Color::srgb(0.09, 0.16, 0.21),
                 ));
             });
+            crate::player_settings::spawn_panel(root);
         });
 }
 
-fn menu_button(label: &'static str, action: impl Component, color: Color) -> impl Bundle {
+pub(crate) fn menu_button(
+    label: &'static str,
+    action: impl Component,
+    color: Color,
+) -> impl Bundle {
+    menu_button_with_label(action, color, Text::new(label))
+}
+
+pub(crate) fn menu_button_with_label(
+    action: impl Component,
+    color: Color,
+    label: impl Bundle,
+) -> impl Bundle {
     (
         Button,
         action,
@@ -272,13 +299,7 @@ fn menu_button(label: &'static str, action: impl Component, color: Color) -> imp
             ..default()
         },
         BackgroundColor(color),
-        children![(
-            Text::new(label),
-            TextFont {
-                font_size: FontSize::Px(18.0),
-                ..default()
-            },
-        )],
+        children![(label, TextFont::from_font_size(FontSize::Px(18.0)))],
     )
 }
 
@@ -303,24 +324,20 @@ fn navigate(
     loading: Res<crate::loading::LoadingProgress>,
     characters: Res<crate::character_menu::CharacterMenu>,
     keys: Res<ButtonInput<KeyCode>>,
-    buttons: Query<
-        (&Interaction, Has<OpenPlayerSetup>),
-        (
-            Changed<Interaction>,
-            Or<(With<OpenPlayerSetup>, With<BackToMenu>)>,
-        ),
-    >,
+    buttons: Query<(&Interaction, &NavigateTo), Changed<Interaction>>,
 ) {
     if session.phase != SessionPhase::Title || loading.percent != 100 || characters.open {
         return;
     }
-    let action = buttons.iter().find_map(|(interaction, opens_setup)| {
-        (*interaction == Interaction::Pressed).then_some(opens_setup)
-    });
-    if let Some(open) = action {
-        draft.setup_open = open;
-    } else if !draft.setup_open && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
-        draft.setup_open = true;
+    if let Some((_, destination)) = buttons
+        .iter()
+        .find(|(interaction, _)| **interaction == Interaction::Pressed)
+    {
+        draft.page = destination.0;
+    } else if draft.page == TitlePage::Main
+        && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+    {
+        draft.page = TitlePage::Setup;
     }
 }
 
@@ -346,7 +363,7 @@ fn edit(
     if session.phase != SessionPhase::Title
         || loading.percent != 100
         || characters.open
-        || !draft.setup_open
+        || draft.page != TitlePage::Setup
     {
         keyboard.clear();
         ime.clear();
@@ -490,22 +507,8 @@ fn present(
     session: Res<Session>,
     draft: Res<NicknameDraft>,
     mut screen: Single<&mut Node, With<TitleScreen>>,
-    mut pages: Query<
-        (&mut Node, Has<PlayerSetup>),
-        (
-            Without<TitleScreen>,
-            Or<(With<MainMenu>, With<PlayerSetup>)>,
-        ),
-    >,
-    mut error_node: Single<
-        &mut Node,
-        (
-            With<StatusText>,
-            Without<TitleScreen>,
-            Without<MainMenu>,
-            Without<PlayerSetup>,
-        ),
-    >,
+    mut pages: Query<(&mut Node, &TitlePage), Without<TitleScreen>>,
+    mut error_node: Single<&mut Node, (With<StatusText>, Without<TitleScreen>, Without<TitlePage>)>,
     mut swatches: Query<(&ColorChoice, &mut BorderColor, &mut BackgroundColor)>,
     mut texts: Query<(
         &mut Text,
@@ -534,8 +537,8 @@ fn present(
         return;
     }
     *previous_occupied = occupied;
-    for (mut node, setup) in &mut pages {
-        node.display = if setup == draft.setup_open {
+    for (mut node, page) in &mut pages {
+        node.display = if *page == draft.page {
             Display::Flex
         } else {
             Display::None

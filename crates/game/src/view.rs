@@ -1,3 +1,4 @@
+use crate::player_settings::{Control, PlayerSettings};
 use bevy::{
     camera::CameraOutputMode,
     core_pipeline::tonemapping::Tonemapping,
@@ -175,7 +176,7 @@ fn attach_visuals(
 
 pub(crate) fn look_input(
     mut look: ResMut<Look>,
-    settings: Res<boltrunner_client::tuning::TuningClient>,
+    settings: Res<PlayerSettings>,
     menu: Res<crate::debug_menu::DebugMenu>,
     maps: Res<crate::map_menu::MapMenu>,
     weapons: Res<crate::weapon_menu::WeaponMenu>,
@@ -221,16 +222,16 @@ pub(crate) fn look_input(
         if mouse.just_pressed(MouseButton::Left) {
             look.fire_press = look.fire_press.wrapping_add(1);
         }
-        if !developer_changed && keys.just_pressed(KeyCode::KeyE) {
+        if !developer_changed && settings.just_pressed(&keys, Control::Interact) {
             look.interact_press = look.interact_press.wrapping_add(1);
         }
-        if keys.just_pressed(KeyCode::KeyR) {
+        if settings.just_pressed(&keys, Control::Reload) {
             look.reload_press = look.reload_press.wrapping_add(1);
         }
-        if keys.just_pressed(KeyCode::Space) {
+        if settings.just_pressed(&keys, Control::Jump) {
             look.jump_press = look.jump_press.wrapping_add(1);
         }
-        if keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight) {
+        if settings.just_pressed(&keys, Control::Dash) {
             look.dash_press = look.dash_press.wrapping_add(1);
         }
         if !local.iter().any(|state| state.death.is_some()) {
@@ -239,27 +240,29 @@ pub(crate) fn look_input(
                     state.weapon.selected == boltrunner_shared::arsenal::WeaponKind::Sniper
                         && state.weapon.reload_ticks == 0
                 });
-            let sensitivity = settings.values().presentation.mouse_sensitivity
+            let sensitivity = settings.sensitivity()
                 * if scoped {
                     local
                         .iter()
                         .next()
                         .unwrap()
                         .tuning
-                        .scoped_fov_degrees(settings.values().presentation.camera_fov)
-                        / settings.values().presentation.camera_fov
+                        .scoped_fov_degrees(settings.fov())
+                        / settings.fov()
                 } else {
                     1.0
                 };
             look.yaw = (look.yaw - motion.delta.x * sensitivity).rem_euclid(std::f32::consts::TAU);
-            look.pitch = (look.pitch - motion.delta.y * sensitivity)
-                .clamp(-PlayerInput::MAX_PITCH, PlayerInput::MAX_PITCH);
+            look.pitch = (look.pitch
+                - motion.delta.y * sensitivity * if settings.invert_y { -1.0 } else { 1.0 })
+            .clamp(-PlayerInput::MAX_PITCH, PlayerInput::MAX_PITCH);
         }
     }
 }
 
 fn buffer_input(
     look: Res<Look>,
+    settings: Res<PlayerSettings>,
     weapons: Res<crate::weapon_menu::WeaponMenu>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -267,10 +270,10 @@ fn buffer_input(
 ) {
     for mut action in &mut players {
         action.0 = PlayerInput {
-            forward: look.locked && keys.pressed(KeyCode::KeyW),
-            backward: look.locked && keys.pressed(KeyCode::KeyS),
-            left: look.locked && keys.pressed(KeyCode::KeyA),
-            right: look.locked && keys.pressed(KeyCode::KeyD),
+            forward: look.locked && settings.pressed(&keys, Control::Forward),
+            backward: look.locked && settings.pressed(&keys, Control::Backward),
+            left: look.locked && settings.pressed(&keys, Control::Left),
+            right: look.locked && settings.pressed(&keys, Control::Right),
             jump_press: look.jump_press,
             interact_press: look.interact_press,
             dash_press: look.dash_press,
@@ -278,9 +281,8 @@ fn buffer_input(
             fire_press: look.fire_press,
             reload_press: look.reload_press,
             alt: look.locked && mouse.pressed(MouseButton::Right),
-            up: look.locked && keys.pressed(KeyCode::Space),
-            down: look.locked
-                && (keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight)),
+            up: look.locked && settings.pressed(&keys, Control::Jump),
+            down: look.locked && settings.pressed(&keys, Control::Dash),
             slot: look.slot,
             slot_press: look.slot_press,
             dev_weapon: weapons.selected,
@@ -331,6 +333,7 @@ fn sync_shapes(
 }
 
 fn follow_camera(
+    player_settings: Res<PlayerSettings>,
     settings: Res<boltrunner_client::tuning::TuningClient>,
     look: Res<Look>,
     menu: Res<crate::debug_menu::DebugMenu>,
@@ -367,9 +370,9 @@ fn follow_camera(
                 .unwrap()
                 .0
                 .tuning
-                .scoped_fov_degrees(tuning.camera_fov)
+                .scoped_fov_degrees(player_settings.fov())
         } else {
-            tuning.camera_fov
+            player_settings.fov()
         };
         projection.fov +=
             (target.to_radians() - projection.fov) * (1.0 - (-16.0 * time.delta_secs()).exp());

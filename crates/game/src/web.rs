@@ -94,3 +94,21 @@ pub fn set_playing(playing: bool) {
         }
     }
 }
+
+pub fn load_player_settings() -> Option<String> {
+    web_sys::window()?
+        .local_storage()
+        .ok()??
+        .get_item("boltrunner.player-settings")
+        .ok()?
+}
+
+pub fn save_player_settings(value: &str) -> bool {
+    web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .is_some_and(|storage| {
+            storage
+                .set_item("boltrunner.player-settings", value)
+                .is_ok()
+        })
+}

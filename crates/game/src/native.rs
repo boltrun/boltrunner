@@ -154,3 +154,29 @@ pub fn show_loading() {}
 pub fn set_playing(_playing: bool) {}
 
 pub fn set_debug_menu(_open: bool) {}
+
+fn player_settings_path() -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::home_dir().map(|home| home.join(".config")))?;
+    Some(path.join("boltrunner").join("player-settings.json"))
+}
+
+pub fn load_player_settings() -> Option<String> {
+    std::fs::read_to_string(player_settings_path()?).ok()
+}
+
+pub fn save_player_settings(value: &str) -> bool {
+    let Some(path) = player_settings_path() else {
+        return false;
+    };
+    let pending = path.with_extension("tmp");
+    path.parent().is_some_and(|directory| {
+        std::fs::create_dir_all(directory)
+            .and_then(|()| std::fs::write(&pending, value))
+            .and_then(|()| std::fs::rename(&pending, &path))
+            .is_ok()
+    })
+}
