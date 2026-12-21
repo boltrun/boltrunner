@@ -318,6 +318,8 @@ def main():
     materials.extend(restored_materials)
     materials.extend(hd_materials)
     materials.sort(key=lambda material:material['id'])
+    for material in materials:
+        material.update(uv_scroll=[0.0, 0.0], water=False)
     keep={'city-atlas.png','shore.png','lake.png','sky.png',*(m['texture'] for m in materials)}
     for path in textures.glob('*.png'):
         if path.name not in keep:path.unlink()
