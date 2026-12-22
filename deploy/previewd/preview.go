@@ -222,6 +222,12 @@ func launchPreview(ctx context.Context, dir string, c config) (*preview, error) 
 	if err = json.Unmarshal(manifestFile, &manifest); err != nil || !webHashPattern.MatchString(manifest.Build) {
 		return nil, errors.New("invalid browser build manifest")
 	}
+	dist := filepath.Join(dir, "dist")
+	// Prepare encoded copies once per deployment, outside the public file tree.
+	compressed := filepath.Join(dir, "http-gzip")
+	if err = prepareGzip(ctx, filepath.Join(dist, "pkg", manifest.Build), compressed); err != nil {
+		return nil, fmt.Errorf("compress browser build: %w", err)
+	}
 	// Hold the public listener throughout deployment. For the Rust listener,
 	// reserve a loopback port then release it just before launch; retry collisions.
 	for attempt := 0; attempt < 3; attempt++ {
@@ -281,7 +287,7 @@ func launchPreview(ctx context.Context, dir string, c config) (*preview, error) 
 		}
 		endpoint := &url.URL{Scheme: "http", Host: net.JoinHostPort(c.ip, strconv.Itoa(port)), Path: "/"}
 		p.url = endpoint.String()
-		p.handler = gameHandler(filepath.Join(dir, "dist"), address, manifest.Build)
+		p.handler = gameHandler(dist, compressed, address, manifest.Build)
 		if public != nil {
 			p.web = &http.Server{Handler: p.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 			listener := public
@@ -323,7 +329,7 @@ func waitReady(ctx context.Context, address, build string, done <-chan struct{})
 	}
 }
 
-func gameHandler(directory, address, build string) http.Handler {
+func gameHandler(directory, compressed, address, build string) http.Handler {
 	target := &url.URL{Scheme: "http", Host: address}
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(target)
@@ -346,8 +352,6 @@ func gameHandler(directory, address, build string) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			r.Header.Del("If-Modified-Since")
 			r.Header.Del("If-None-Match")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
 		}
 		requested := r.Header.Get("X-Boltrunner-Build")
 		parts := strings.Split(r.URL.Path, "/")
@@ -356,6 +360,12 @@ func gameHandler(directory, address, build string) http.Handler {
 		}
 		if requested != "" && requested != build {
 			w.Header().Set("Clear-Site-Data", `"cache"`)
+		}
+		if serveVersionedAsset(w, r, directory, compressed, build) {
+			return
+		}
+		if !entry {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})
