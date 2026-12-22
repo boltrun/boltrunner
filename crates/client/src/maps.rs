@@ -7,6 +7,7 @@ pub struct MapSelection {
     pub pending: bool,
     pub error: Option<String>,
     queued: Option<String>,
+    requested_revision: Option<u64>,
     elapsed: f32,
 }
 impl MapSelection {
@@ -38,7 +39,16 @@ fn sync(
         (With<Client>, With<Connected>),
     >,
 ) {
-    if !session.is_playing() {
+    if !matches!(
+        session.phase,
+        crate::SessionPhase::Lobby | crate::SessionPhase::Playing
+    ) {
+        *selection = default();
+        return;
+    }
+    if selection.requested_revision.is_some()
+        && selection.requested_revision != session.map_revision
+    {
         *selection = default();
         return;
     }
@@ -53,11 +63,11 @@ fn sync(
             }
         }
     }
-    if let Some(map) = selection.queued.take() {
-        sender.send::<LobbyChannel>(ChangeMap {
-            map,
-            revision: session.map_revision.expect("joined map"),
-        });
+    if let Some(revision) = session.map_revision
+        && let Some(map) = selection.queued.take()
+    {
+        sender.send::<LobbyChannel>(ChangeMap { map, revision });
+        selection.requested_revision = Some(revision);
     }
     if selection.pending {
         selection.elapsed += time.delta_secs();

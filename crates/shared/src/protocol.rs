@@ -43,6 +43,7 @@ pub enum LobbyAction {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LobbyCommand {
     pub member: u64,
+    pub map_revision: u64,
     pub action: LobbyAction,
 }
 
