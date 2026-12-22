@@ -4,13 +4,15 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use boltrunner_client::{Session, maps::MapSelection};
-use boltrunner_shared::level;
+use boltrunner_client::{Session, SessionPhase, maps::MapSelection};
+use boltrunner_shared::{level, match_state::MatchState};
 
 #[derive(Resource, Default)]
 pub(crate) struct MapMenu {
     pub open: bool,
 }
+#[derive(Component)]
+pub(crate) struct OpenMapMenu;
 #[derive(Component)]
 struct Panel;
 #[derive(Component)]
@@ -175,8 +177,9 @@ pub(crate) fn hotkeys(
     characters: Res<crate::character_menu::CharacterMenu>,
     weapons: Res<crate::weapon_menu::WeaponMenu>,
     mut previous: Local<bool>,
+    rounds: Query<&MatchState>,
 ) {
-    if !session.is_playing()
+    if !can_choose(&session, &rounds)
         || keys.just_pressed(KeyCode::F1)
         || keys.just_pressed(KeyCode::F2)
         || keys.just_pressed(KeyCode::F4)
@@ -195,15 +198,34 @@ pub(crate) fn hotkeys(
         *previous = open;
     }
 }
+fn can_choose(session: &Session, rounds: &Query<&MatchState>) -> bool {
+    session.is_playing()
+        || (session.phase == SessionPhase::Lobby
+            && session.map_ready
+            && session.lobby_member.is_some_and(|id| {
+                rounds
+                    .single()
+                    .is_ok_and(|round| round.waiting && round.is_host(id))
+            }))
+}
+
 fn interact(
     session: Res<Session>,
     mut menu: ResMut<MapMenu>,
     debug: Res<crate::debug_menu::DebugMenu>,
     mut selection: ResMut<MapSelection>,
     actions: Query<(&Interaction, &Action), Changed<Interaction>>,
+    opens: Query<&Interaction, (With<OpenMapMenu>, Changed<Interaction>)>,
+    rounds: Query<&MatchState>,
 ) {
-    if !session.is_playing() {
+    if !can_choose(&session, &rounds) {
         return;
+    }
+    if opens
+        .iter()
+        .any(|interaction| *interaction == Interaction::Pressed)
+    {
+        menu.open = true;
     }
     for (interaction, action) in &actions {
         if *interaction != Interaction::Pressed {
@@ -230,7 +252,7 @@ fn present(
     mut buttons: Query<(&Action, &Interaction, &mut BackgroundColor)>,
 ) {
     for mut node in &mut panels {
-        node.display = if menu.open && session.is_playing() {
+        node.display = if menu.open && (session.is_playing() || session.map_ready) {
             Display::Flex
         } else {
             Display::None

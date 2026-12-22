@@ -148,6 +148,9 @@ fn receive(
             if message.member != member.player.id || member.in_match {
                 continue;
             }
+            if message.map_revision != round.map_revision && message.action != LobbyAction::Leave {
+                continue;
+            }
             match message.action {
                 LobbyAction::Ready(ready) if round.waiting => member.player.ready = ready,
                 LobbyAction::Start if round.waiting => requests.start.push(member.player.id),

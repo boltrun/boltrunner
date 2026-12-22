@@ -122,12 +122,20 @@ fn control_lobby(
     if session.phase != SessionPhase::Lobby {
         return;
     }
-    let (Some(member), Some(connection)) = (session.lobby_member, session.connection) else {
+    let (Some(member), Some(connection), Some(map_revision)) = (
+        session.lobby_member,
+        session.connection,
+        session.map_revision,
+    ) else {
         return;
     };
+    if !session.map_ready && event.0 != LobbyAction::Leave {
+        return;
+    }
     if let Ok(mut sender) = connections.get_mut(connection) {
         sender.send::<LobbyChannel>(LobbyCommand {
             member,
+            map_revision,
             action: event.0,
         });
         if event.0 == LobbyAction::Leave {
@@ -286,7 +294,12 @@ pub fn update_session(
         && let Ok(round) = rounds.single()
         && session.map_revision != Some(round.map_revision)
     {
-        if session.map_revision.is_some() {
+        let kept_seat = session.phase == SessionPhase::Lobby
+            && round.waiting
+            && session
+                .lobby_member
+                .is_some_and(|id| round.lobby.iter().any(|member| member.id == id));
+        if session.map_revision.is_some() && !kept_seat {
             // Recreate the connection to discard old replication and prediction timelines.
             changing = Some(session.phase != SessionPhase::Title);
             failure = Some(String::new());

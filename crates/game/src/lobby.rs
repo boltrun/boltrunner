@@ -70,11 +70,32 @@ fn setup(mut commands: Commands) {
                     Text::new("Match lobby"),
                     TextFont::from_font_size(FontSize::Px(30.0)),
                 ));
-                panel.spawn((
-                    Text::new(""),
-                    Label::MapName,
-                    TextColor(Color::srgb(0.58, 0.75, 0.79)),
-                ));
+                panel
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: px(8),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Text::new(""),
+                            Label::MapName,
+                            TextColor(Color::srgb(0.58, 0.75, 0.79)),
+                        ));
+                        row.spawn(crate::title::menu_button_with_label(
+                            crate::map_menu::OpenMapMenu,
+                            BUTTON_COLOR,
+                            Text::new("Change map"),
+                        ))
+                        .insert(Node {
+                            display: Display::None,
+                            min_height: px(32),
+                            padding: UiRect::horizontal(px(10)),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        });
+                    });
                 panel.spawn((Text::new(""), Label::Mode));
                 panel
                     .spawn(Node {
@@ -126,13 +147,14 @@ fn button(action: ButtonAction, label: impl Bundle) -> impl Bundle {
 fn interact(
     session: Res<Session>,
     rounds: Query<&MatchState>,
+    map_menu: Res<crate::map_menu::MapMenu>,
     buttons: Query<(&Interaction, &ButtonAction), Changed<Interaction>>,
     mut commands: Commands,
 ) {
     let (Some(id), Ok(round)) = (session.lobby_member, rounds.single()) else {
         return;
     };
-    if session.phase != SessionPhase::Lobby {
+    if session.phase != SessionPhase::Lobby || !session.map_ready || map_menu.open {
         return;
     }
     let player = round.lobby.iter().find(|player| player.id == id);
@@ -143,7 +165,7 @@ fn interact(
         let action = match action {
             ButtonAction::Mode(mode)
                 if round.waiting
-                    && round.lobby.first().is_some_and(|host| host.id == id)
+                    && round.is_host(id)
                     && *mode != round.mode
                     && mode.available_on(&round.map) =>
             {
@@ -168,6 +190,14 @@ fn present(
     rounds: Query<&MatchState>,
     roster: Single<Entity, With<Roster>>,
     mut screen: Single<&mut Node, With<Screen>>,
+    mut map_button: Single<
+        &mut Node,
+        (
+            With<crate::map_menu::OpenMapMenu>,
+            Without<Screen>,
+            Without<ButtonAction>,
+        ),
+    >,
     mut buttons: Query<
         (&ButtonAction, &Interaction, &mut Node, &mut BackgroundColor),
         Without<Screen>,
@@ -183,7 +213,15 @@ fn present(
     let (Some(id), Ok(round)) = (session.lobby_member, rounds.single()) else {
         return;
     };
-    let host = round.lobby.first().is_some_and(|host| host.id == id);
+    let host = round.is_host(id);
+    let map_display = if host && round.waiting && session.map_ready {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if map_button.display != map_display {
+        map_button.display = map_display;
+    }
     let player = round.lobby.iter().find(|player| player.id == id);
     let can_start = round.can_start(id);
     if previous.0 != Some(id) || previous.1 != round.lobby {

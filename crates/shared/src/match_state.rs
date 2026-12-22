@@ -26,7 +26,7 @@ impl MatchMode {
     }
 
     pub fn available_on(self, map: &str) -> bool {
-        self == Self::Deathmatch || map == "stormkeep"
+        self == Self::Deathmatch || matches!(map, "stormkeep" | "skyfracture")
     }
 
     pub fn allows_pickups(self) -> bool {
@@ -101,10 +101,12 @@ impl Default for MatchState {
     }
 }
 impl MatchState {
+    pub fn is_host(&self, player: u64) -> bool {
+        self.lobby.first().is_some_and(|host| host.id == player)
+    }
+
     pub fn can_start(&self, player: u64) -> bool {
-        self.waiting
-            && self.lobby.first().is_some_and(|host| host.id == player)
-            && self.lobby.iter().all(|member| member.ready)
+        self.waiting && self.is_host(player) && self.lobby.iter().all(|member| member.ready)
     }
 
     pub fn record_death(

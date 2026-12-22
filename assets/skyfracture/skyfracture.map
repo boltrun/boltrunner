@@ -7249,6 +7249,66 @@
 
 }
 {
+"classname" "item_health_small"
+"origin" "-1600 -304 208"
+
+}
+{
+"classname" "item_health_small"
+"origin" "1600 304 208"
+
+}
+{
+"classname" "item_health_small"
+"origin" "-2080 -1696 208"
+
+}
+{
+"classname" "item_health_small"
+"origin" "2080 -1696 208"
+
+}
+{
+"classname" "item_health_small"
+"origin" "-384 -2496 -176"
+
+}
+{
+"classname" "item_health_small"
+"origin" "384 -2496 -176"
+
+}
+{
+"classname" "item_health_small"
+"origin" "-2176 2368 400"
+
+}
+{
+"classname" "item_health_small"
+"origin" "2176 2368 400"
+
+}
+{
+"classname" "item_health_small"
+"origin" "-1088 2080 400"
+
+}
+{
+"classname" "item_health_small"
+"origin" "1088 2080 400"
+
+}
+{
+"classname" "item_health_small"
+"origin" "-320 256 16"
+
+}
+{
+"classname" "item_health_small"
+"origin" "320 -256 16"
+
+}
+{
 "classname" "light"
 "origin" "0 0 640"
 "light" "1000"
