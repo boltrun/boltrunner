@@ -257,6 +257,7 @@ pub enum Impact {
     Wall,
     Player(u64),
     Drone(u64),
+    Crystal(Entity),
 }
 
 pub fn sphere_hit(origin: Vec3, delta: Vec3, center: Vec3, radius: f32) -> Option<f32> {

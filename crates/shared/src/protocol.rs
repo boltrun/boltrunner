@@ -340,6 +340,7 @@ impl Plugin for ProtocolPlugin {
         app.component::<crate::inventory::GroundWeapon>()
             .replicate();
         app.component::<crate::weapon::ShockField>().replicate();
+        app.component::<crate::crystals::Crystal>().replicate();
         app.component::<PlayerState>()
             .replicate()
             .predict()

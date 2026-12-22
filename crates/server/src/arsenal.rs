@@ -2,12 +2,17 @@ use bevy::prelude::*;
 use boltrunner_shared::{
     PlayerId, PlayerInput, PlayerState, TICK_DURATION,
     arsenal::WeaponKind,
+    crystals::Crystal,
     health, level,
     match_state::MatchState,
     tuning::{MatchTuning, SimulationTuning, seconds_to_ticks},
     weapon::{self, Impact, Projectile, ShotImpact},
 };
 use lightyear::prelude::{input::native::ActionState, *};
+
+use crate::crystals::RespawnTicks;
+
+type Crystals<'w, 's> = Query<'w, 's, (Entity, &'static mut Crystal, &'static mut RespawnTicks)>;
 
 #[derive(Component)]
 pub struct ShotRequest {
@@ -70,8 +75,9 @@ fn trace(
     history: &crate::history::PlayerHistory,
     tick: Tick,
     lag: f32,
+    crystals: &Crystals,
 ) -> Option<(f32, Impact)> {
-    trace_segment(bolt, delta, players, history, tick, lag, 0.0, 1.0)
+    trace_segment(bolt, delta, players, history, tick, lag, 0.0, 1.0, crystals)
 }
 fn trace_segment(
     bolt: &Projectile,
@@ -82,6 +88,7 @@ fn trace_segment(
     lag: f32,
     elapsed: f32,
     duration: f32,
+    crystals: &Crystals,
 ) -> Option<(f32, Impact)> {
     let mut hit = weapon::trace_moving(
         level::world(),
@@ -120,6 +127,20 @@ fn trace_segment(
             }
         }
     }
+    for (entity, crystal, _) in crystals.iter() {
+        if !crystal.active {
+            continue;
+        }
+        if let Some(fraction) = weapon::sphere_hit(
+            bolt.position,
+            delta,
+            crystal.position,
+            crystal.radius + bolt.radius,
+        ) && hit.as_ref().is_none_or(|(first, _)| fraction < *first)
+        {
+            hit = Some((fraction, Impact::Crystal(entity)));
+        }
+    }
     hit
 }
 
@@ -130,6 +151,7 @@ fn direct_hit(
     players: &mut Players,
     round: &mut MatchState,
     rules: MatchTuning,
+    crystals: &mut Crystals,
 ) -> Option<u64> {
     match *impact {
         Impact::Player(victim) => {
@@ -154,6 +176,28 @@ fn direct_hit(
                     drone_damage(&mut state, amount);
                     break;
                 }
+            }
+        }
+        Impact::Crystal(entity) => {
+            if let Ok((_, mut crystal, mut ticks)) = crystals.get_mut(entity)
+                && crystal.active
+            {
+                let spawn = &level::data().crystals[usize::from(crystal.slot)];
+                crystal.active = false;
+                **ticks = seconds_to_ticks(spawn.respawn_seconds);
+                return explosion(
+                    spawn.position,
+                    bolt.owner,
+                    spawn.blast_radius,
+                    spawn.damage,
+                    0.0,
+                    1.0,
+                    false,
+                    false,
+                    players,
+                    round,
+                    rules,
+                );
             }
         }
         Impact::Wall => {}
@@ -254,6 +298,7 @@ pub fn resolve_shots(
     mut players: Players,
     mut round: ResMut<crate::matches::CurrentMatch>,
     settings: Res<crate::tuning::ServerSettings>,
+    mut crystals: Crystals,
 ) {
     for (entity, shot) in &shots {
         commands.entity(entity).despawn();
@@ -416,6 +461,7 @@ pub fn resolve_shots(
                     &history,
                     timeline.tick(),
                     shot.lag,
+                    &crystals,
                 )
             });
             if let Some(hit) = &ray.hit {
@@ -426,6 +472,7 @@ pub fn resolve_shots(
                     &mut players,
                     &mut round,
                     settings.values.rules,
+                    &mut crystals,
                 );
             }
             for (index, segment) in ray.segments.iter().enumerate() {
@@ -495,6 +542,7 @@ pub fn resolve_shots(
                             &mut players,
                             &mut round,
                             settings.values.rules,
+                            &mut crystals,
                         );
                         let mut segment = bolt.clone();
                         segment.origin = origin;
@@ -528,6 +576,7 @@ pub fn advance_projectiles(
     mut round: ResMut<crate::matches::CurrentMatch>,
     settings: Res<crate::tuning::ServerSettings>,
     mut players: Players,
+    mut crystals: Crystals,
 ) {
     let dt = TICK_DURATION.as_secs_f32();
     for (entity, mut bolt, lag) in &mut projectiles {
@@ -559,6 +608,7 @@ pub fn advance_projectiles(
                         lag.0,
                         prefix + elapsed * span,
                         duration * span,
+                        &crystals,
                     )
                 });
             if let Some(weapon::MapImpact {
@@ -599,6 +649,7 @@ pub fn advance_projectiles(
                     &mut players,
                     &mut round,
                     settings.values.rules,
+                    &mut crystals,
                 );
                 let position = bolt.position + normal * 0.015;
                 if bolt.kind == WeaponKind::ElectroPlasma
