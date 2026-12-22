@@ -75,7 +75,7 @@ impl Plugin for BotsPlugin {
 }
 
 #[derive(Component)]
-struct Brain {
+pub(crate) struct Brain {
     loot: Option<LootGoal>,
     seeking_loot: bool,
     emergency_at: u64,
@@ -91,11 +91,41 @@ struct Brain {
     target_pitch: f32,
     fire: bool,
     cooling: bool,
+    evading: bool,
+    footing: Option<crate::bot_movement::Footing>,
     movement: Vec2,
     last_position: Vec3,
     stuck_at: u64,
     stuck: u8,
     relocation: u16,
+}
+
+impl Brain {
+    pub(crate) fn advance(&mut self, state: &mut PlayerState, input: &PlayerInput) {
+        use crate::bot_movement::{Footing, FootingResult};
+        if state.grounded {
+            self.footing = Footing::capture(state, input);
+        }
+        boltrunner_shared::movement::step(state, input);
+        let Some(footing) = &mut self.footing else {
+            return;
+        };
+        match footing.observe(state) {
+            FootingResult::Tracking => (),
+            FootingResult::Released => self.footing = None,
+            FootingResult::Stopped => {
+                self.footing = None;
+                self.blocked_at_ledge();
+            }
+        }
+    }
+
+    fn blocked_at_ledge(&mut self) {
+        self.path.clear();
+        self.loot = None;
+        self.movement = Vec2::ZERO;
+        self.repath_at = 0;
+    }
 }
 
 #[derive(Component, Default)]
@@ -249,6 +279,8 @@ fn balance(
                 target_pitch: 0.0,
                 fire: false,
                 cooling: false,
+                evading: false,
+                footing: None,
                 movement: Vec2::ZERO,
                 last_position: spawn.position,
                 stuck_at: director.tick + ticks(settings.values.bots.bot_stuck_interval),
@@ -361,6 +393,7 @@ fn think(
             intent.target = None;
             brain.fire = false;
             brain.cooling = false;
+            brain.evading = false;
             *contact = BotContact::default();
             input.0.fire = false;
             input.0.forward = false;
@@ -377,6 +410,7 @@ fn think(
             brain.stuck = 0;
             brain.target_yaw = state.yaw;
             brain.target = None;
+            brain.evading = false;
             brain.fire = false;
             *contact = BotContact::default();
             brain.next_think = tick;
@@ -419,6 +453,9 @@ fn think(
         }) {
             brain.path.pop_front();
         }
+        if state.grounded && state.dash.remaining_ticks == 0 {
+            brain.evading = false;
+        }
         let desired = brain
             .path
             .front()
@@ -453,6 +490,11 @@ fn think(
         input.0.fire = brain.fire
             && angle_delta(aim, brain.target_yaw).abs() <= tuning.bot_fire_tolerance.to_radians()
             && (pitch - brain.target_pitch).abs() <= tuning.bot_fire_tolerance.to_radians();
+        let desired = if brain.evading && !state.grounded {
+            Vec2::ZERO
+        } else {
+            desired
+        };
         let (sin, cos) = aim.sin_cos();
         let local = Vec2::new(
             desired.dot(Vec2::new(cos, -sin)),
@@ -462,6 +504,7 @@ fn think(
         input.0.left = local.x < -0.35;
         input.0.forward = local.y > 0.35;
         input.0.backward = local.y < -0.35;
+        brain.evading |= crate::bot_movement::limit_evasion(state, &mut input.0);
     }
 }
 
@@ -867,10 +910,7 @@ fn walk_to(mut position: Vec3, target: Vec3, tuning: SimulationTuning) -> bool {
 }
 
 fn safe_position(position: Vec3, tuning: SimulationTuning) -> bool {
-    position.y > tuning.kill_plane_height + 1.0
-        && !level::data().triggers.iter().any(|trigger| {
-            matches!(trigger.kind, level::TriggerKind::Hurt) && trigger.touches(position, &tuning)
-        })
+    crate::bot_movement::safe_floor(position, tuning)
 }
 
 fn safe_step(position: Vec3, direction: Vec2, tuning: SimulationTuning, distance: f32) -> bool {

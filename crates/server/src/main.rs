@@ -1,5 +1,6 @@
 mod arsenal;
 mod bot_equipment;
+mod bot_movement;
 mod bots;
 mod build_check;
 mod characters;
@@ -214,6 +215,7 @@ fn simulate(
         &mut PlayerState,
         &ActionState<PlayerInput>,
         Option<&ControlledBy>,
+        Option<&mut bots::Brain>,
     )>,
     links: Query<(
         &PingManager,
@@ -221,12 +223,16 @@ fn simulate(
     )>,
 ) {
     let tuning = round.mode.simulation(settings.values.simulation);
-    for (id, mut state, input, control) in &mut players {
+    for (id, mut state, input, control, bot) in &mut players {
         // The settings snapshot rewinds with PlayerState on predicted clients.
         state.tuning = tuning;
         let was_alive = state.death.is_none();
         let previous_shot = state.weapon.shot;
-        movement::step(&mut state, &input.0);
+        if let Some(mut brain) = bot {
+            brain.advance(&mut state, &input.0);
+        } else {
+            movement::step(&mut state, &input.0);
+        }
         if was_alive && state.death.is_some() {
             round.record_death(id.0, None, settings.values.rules);
         }
