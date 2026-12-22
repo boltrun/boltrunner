@@ -71,7 +71,9 @@ fn change(
         commands.entity(entity).despawn();
     }
     for (entity, _, _, _) in &mut clients {
-        commands.entity(entity).remove::<crate::Joined>();
+        commands
+            .entity(entity)
+            .remove::<(crate::Joined, crate::lobby::Member)>();
     }
     *history = default();
     *pickups = default();

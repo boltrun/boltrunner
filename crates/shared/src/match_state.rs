@@ -22,11 +22,21 @@ pub struct ScoreRow {
     pub connected: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LobbyPlayer {
+    pub id: u64,
+    pub nickname: String,
+    pub color: PlayerColor,
+    pub ready: bool,
+}
+
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MatchState {
     pub map: String,
     pub map_revision: u64,
     pub number: u64,
+    pub waiting: bool,
+    pub lobby: Vec<LobbyPlayer>,
     pub results: bool,
     pub remaining_seconds: u32,
     pub rows: Vec<ScoreRow>,
@@ -38,6 +48,8 @@ impl Default for MatchState {
             map: crate::level::active().id.into(),
             map_revision: 0,
             number: 1,
+            waiting: true,
+            lobby: Vec::new(),
             results: false,
             remaining_seconds: crate::tuning::MatchTuning::default().match_duration.ceil() as u32,
             rows: Vec::new(),
@@ -46,13 +58,19 @@ impl Default for MatchState {
     }
 }
 impl MatchState {
+    pub fn can_start(&self, player: u64) -> bool {
+        self.waiting
+            && self.lobby.first().is_some_and(|host| host.id == player)
+            && self.lobby.iter().all(|member| member.ready)
+    }
+
     pub fn record_death(
         &mut self,
         victim: u64,
         killer: Option<u64>,
         tuning: crate::tuning::MatchTuning,
     ) {
-        if self.results {
+        if self.waiting || self.results {
             return;
         }
         if let Some((victim_name, victim_color)) = self

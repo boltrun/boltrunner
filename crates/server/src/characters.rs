@@ -61,13 +61,14 @@ type Connections = (
     &'static mut MessageReceiver<ChangeCharacter>,
     &'static mut MessageSender<CharacterReply>,
     Has<crate::Joined>,
+    Option<&'static mut crate::lobby::Member>,
 );
 fn change(
     catalog: Res<ServerCatalog>,
     mut connections: Query<Connections, (With<ClientOf>, With<Connected>)>,
     mut players: Query<(&ControlledBy, &mut PlayerCharacter)>,
 ) {
-    for (entity, mut requests, mut replies, joined) in &mut connections {
+    for (entity, mut requests, mut replies, joined, mut member) in &mut connections {
         for request in requests.receive() {
             let error = if !joined {
                 Some("Join the match before changing characters.".into())
@@ -76,6 +77,9 @@ fn change(
             } else if let Some((_, mut character)) =
                 players.iter_mut().find(|(owner, _)| owner.owner == entity)
             {
+                if let Some(member) = member.as_deref_mut() {
+                    member.character.clone_from(&request.character);
+                }
                 character.0 = request.character;
                 None
             } else {

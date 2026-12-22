@@ -14,7 +14,6 @@ pub struct CharacterMenu {
     selected: String,
     pose: Pose,
     hitbox: bool,
-    initialized: bool,
     rotating: bool,
     yaw: f32,
 }
@@ -26,6 +25,8 @@ struct List;
 struct Choice(String);
 #[derive(Component)]
 struct UseCharacter;
+#[derive(Component)]
+struct RandomCharacter;
 #[derive(Component)]
 struct UseLabel;
 #[derive(Component)]
@@ -378,6 +379,7 @@ fn setup(
                                         },
                                     ));
                                 });
+                            button(right, "Random on join", RandomCharacter);
                         });
                     });
             });
@@ -447,6 +449,7 @@ fn actions(
             Option<&Choice>,
             Option<&PoseChoice>,
             Has<UseCharacter>,
+            Has<RandomCharacter>,
             Has<Close>,
             Has<HitboxToggle>,
             Has<OpenCharacters>,
@@ -455,7 +458,7 @@ fn actions(
         Changed<Interaction>,
     >,
 ) {
-    for (interaction, choice, pose, apply, close, hitbox, open, rotate) in &buttons {
+    for (interaction, choice, pose, apply, random, close, hitbox, open, rotate) in &buttons {
         if *interaction != Interaction::Pressed {
             continue;
         }
@@ -481,9 +484,16 @@ fn actions(
         if rotate {
             menu.rotating = !menu.rotating;
         }
+        if random && session.phase == SessionPhase::Title {
+            session.character_choice = None;
+            session.character.clear();
+            menu.open = false;
+            crate::platform::set_debug_menu(false);
+        }
         if apply && !selection.pending {
             if session.phase == SessionPhase::Title {
                 session.character = menu.selected.clone();
+                session.character_choice = Some(menu.selected.clone());
                 menu.open = false;
                 crate::platform::set_debug_menu(false);
             } else if session.is_playing() {
@@ -499,13 +509,13 @@ fn actions(
 
 fn present(
     mut menu: ResMut<CharacterMenu>,
-    mut session: ResMut<Session>,
+    session: Res<Session>,
     selection: Res<CharacterSelection>,
     catalog: Res<crate::characters::CurrentCatalog>,
     models: Res<CharacterModels>,
     tuning: Res<boltrunner_client::tuning::TuningClient>,
     time: Res<Time>,
-    mut root: Single<&mut Node, With<MenuRoot>>,
+    mut pages: Query<(&mut Node, Has<MenuRoot>), Or<(With<MenuRoot>, With<RandomCharacter>)>>,
     mut camera: Single<&mut Camera, With<PreviewCamera>>,
     mut preview: Single<(&mut CharacterBody, &mut Visibility, &mut Transform), With<Preview>>,
     mut details: Single<
@@ -547,19 +557,24 @@ fn present(
     mut hitbox: Single<&mut Visibility, (With<PreviewHitbox>, Without<Preview>)>,
     mut choices: Query<(&Choice, &mut BackgroundColor)>,
 ) {
-    if !menu.initialized && !catalog.characters.is_empty() && session.phase == SessionPhase::Title {
-        session.character = catalog.characters[0].id.clone();
-        menu.selected = session.character.clone();
-        menu.initialized = true;
-    }
     if !matches!(session.phase, SessionPhase::Title | SessionPhase::Playing) {
         menu.open = false;
     }
-    root.display = if menu.open {
-        Display::Flex
-    } else {
-        Display::None
-    };
+    for (mut node, root) in &mut pages {
+        let visible = if root {
+            menu.open
+        } else {
+            session.phase == SessionPhase::Title
+        };
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
     camera.is_active = menu.open;
     let height = tuning.values().simulation.player_height;
     preview.0.id = if menu.open {
@@ -604,18 +619,28 @@ fn present(
     if let Some(error) = &selection.error {
         details.0.push_str(&format!("\n{error}"));
     }
+    let selected = if session.phase == SessionPhase::Title {
+        session.character_choice.as_ref() == Some(&menu.selected)
+    } else {
+        session.character == menu.selected
+    };
     use_label.0 = if selection.pending {
         "Changing…"
-    } else if session.character == menu.selected {
+    } else if selected {
         "Selected"
     } else {
         "Use character"
     }
     .into();
-    let name = catalog
-        .find(&session.character)
-        .map(|entry| entry.name.as_str())
-        .unwrap_or("Runner");
+    let name = session
+        .character_choice
+        .as_deref()
+        .map_or("Random character", |id| {
+            catalog
+                .find(id)
+                .map(|entry| entry.name.as_str())
+                .unwrap_or("Runner")
+        });
     for (mut text, rotate) in &mut title_label {
         text.0 = if rotate {
             if menu.rotating { "Stop" } else { "Rotate" }.into()

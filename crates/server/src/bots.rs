@@ -143,6 +143,9 @@ fn balance(
     names: Query<&PlayerName>,
     catalog: Res<crate::characters::ServerCatalog>,
 ) {
+    if round.waiting {
+        return;
+    }
     let humans = players
         .iter()
         .filter(|(_, _, _, brain)| brain.is_none())

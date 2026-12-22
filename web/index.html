@@ -41,10 +41,21 @@
         pending?.catch(error => console.warn('Mouse capture declined:', error));
       }
     });
+    let startingClient = false;
+    let graphicsError = false;
+    canvas.addEventListener('webglcontextcreationerror', () => { graphicsError = true; });
     const fail = error => {
       document.querySelector('#loading').style.display = 'grid';
-      document.querySelector('#status').textContent = 'The game could not start.';
-      document.querySelector('#error').textContent = String(error) + '\nCheck the browser console and confirm WebGL 2 is available.';
+      document.querySelector('#status').textContent = graphicsError
+        ? 'WebGL 2 could not start.'
+        : startingClient
+        ? 'The game could not start.'
+        : 'The game client could not be downloaded.';
+      document.querySelector('#error').textContent = graphicsError
+        ? 'This browser could not create a WebGL 2 context. Check graphics acceleration or try another browser.'
+        : String(error) + (startingClient
+          ? '\nOpen the browser console for the first startup error.'
+          : '\nReload to retry the download.');
     };
     window.addEventListener('error', event => fail(event.error ?? event.message));
     window.addEventListener('unhandledrejection', event => fail(event.reason));
@@ -54,6 +65,8 @@
       document.querySelector('#progress').setAttribute('aria-label', stage);
     };
     const loading = () => {
+      startingClient = false;
+      graphicsError = false;
       document.exitPointerLock();
       document.querySelector('#loading').style.display = 'grid';
       showProgress('Downloading client', 0);
@@ -63,8 +76,15 @@
       build: '__BOLTRUNNER_BUILD__',
       onCurrent: async () => {
         loading();
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) {
+          graphicsError = true;
+          throw new Error('WebGL 2 context unavailable.');
+        }
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
         const { default: init } = await import('__BOLTRUNNER_WEB_MODULE__');
         const wasm = await fetchWasm('__BOLTRUNNER_WASM_URL__', __BOLTRUNNER_WASM_BYTES__, percent => showProgress('Downloading client', percent));
+        startingClient = true;
         await init({ module_or_path: wasm });
       },
       onReload: loading,

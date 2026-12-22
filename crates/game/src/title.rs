@@ -5,7 +5,7 @@ use bevy::{
 };
 use boltrunner_client::{JoinGame, Session, SessionPhase};
 use boltrunner_shared::{
-    PlayerId,
+    match_state::MatchState,
     nickname::{self, MAX_NICKNAME_CHARS},
     player_color::{PALETTE, PlayerColor},
 };
@@ -244,7 +244,7 @@ fn setup(mut commands: Commands) {
                     .with_children(|button| {
                         button.spawn((
                             PlayLabel,
-                            Text::new("Join match"),
+                            Text::new("Join lobby"),
                             TextFont {
                                 font_size: FontSize::Px(22.0),
                                 ..default()
@@ -352,13 +352,7 @@ fn edit(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<PlayButton>)>,
     choices: Query<(&Interaction, &ColorChoice), Changed<Interaction>>,
-    colors: Query<
-        &PlayerColor,
-        (
-            With<PlayerId>,
-            Without<boltrunner_shared::protocol::BotPlayer>,
-        ),
-    >,
+    rounds: Query<&MatchState>,
 ) {
     if session.phase != SessionPhase::Title
         || loading.percent != 100
@@ -372,7 +366,7 @@ fn edit(
         }
         return;
     }
-    let occupied = occupied_colors(&colors);
+    let occupied = occupied_colors(&rounds);
     for (interaction, choice) in &choices {
         if *interaction == Interaction::Pressed && occupied & (1 << choice.0) == 0 {
             draft.color = choice.0;
@@ -469,16 +463,13 @@ fn edit(
     }
 }
 
-fn occupied_colors(
-    colors: &Query<
-        &PlayerColor,
-        (
-            With<PlayerId>,
-            Without<boltrunner_shared::protocol::BotPlayer>,
-        ),
-    >,
-) -> u16 {
-    colors.iter().fold(0, |mask, color| mask | (1 << color.0))
+fn occupied_colors(rounds: &Query<&MatchState>) -> u16 {
+    rounds.single().map_or(0, |round| {
+        round
+            .lobby
+            .iter()
+            .fold(0, |mask, member| mask | (1 << member.color.0))
+    })
 }
 
 fn next_color(current: u8, occupied: u16, direction: i32) -> Option<u8> {
@@ -517,18 +508,12 @@ fn present(
         Has<PlayLabel>,
         Option<&OccupiedMark>,
     )>,
-    colors: Query<
-        &PlayerColor,
-        (
-            With<PlayerId>,
-            Without<boltrunner_shared::protocol::BotPlayer>,
-        ),
-    >,
+    rounds: Query<&MatchState>,
     mut windows: Query<&mut Window>,
     mut previous_playing: Local<Option<bool>>,
     mut previous_occupied: Local<u16>,
 ) {
-    let occupied = occupied_colors(&colors);
+    let occupied = occupied_colors(&rounds);
     if !session.is_changed()
         && !draft.is_changed()
         && *previous_occupied == occupied
@@ -569,7 +554,7 @@ fn present(
         });
     }
     let playing = session.is_playing();
-    screen.display = if playing {
+    screen.display = if playing || session.phase == SessionPhase::Lobby {
         Display::None
     } else {
         Display::Flex
@@ -609,7 +594,7 @@ fn present(
             text.0 = if session.phase == SessionPhase::Connecting || !session.lobby_ready {
                 "Connecting..."
             } else {
-                "Join match"
+                "Join lobby"
             }
             .into();
         } else if let Some(mark) = mark {

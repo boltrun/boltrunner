@@ -8,6 +8,7 @@ mod equipment;
 mod history;
 mod inventory;
 mod loading;
+mod lobby;
 mod maps;
 mod matches;
 mod powerups;
@@ -16,10 +17,7 @@ mod tuning;
 use bevy::{app::ScheduleRunnerPlugin, prelude::*};
 use boltrunner_shared::{
     PlayerId, PlayerInput, PlayerState, ProtocolPlugin, SEND_INTERVAL, TICK_DURATION, TICK_HZ,
-    arena, movement,
-    player_color::{PALETTE, PlayerColor},
-    protocol::{JoinRejected, JoinRequest, LobbyChannel, PlayerName},
-    weapon::Projectile,
+    arena, movement, protocol::PlayerName, weapon::Projectile,
 };
 use lightyear::prelude::{input::native::ActionState, server::*, *};
 use std::{net::SocketAddr, time::Duration};
@@ -72,7 +70,7 @@ fn main() {
         .add_systems(Startup, (start, matches::setup))
         .add_systems(PreUpdate, matches::advance.after(tuning::edit))
         .add_observer(configure_link)
-        .add_systems(Update, spawn_players)
+        .add_plugins(lobby::LobbyPlugin)
         .add_observer(log_disconnect)
         .add_systems(
             FixedUpdate,
@@ -138,167 +136,72 @@ fn configure_link(event: On<Add, LinkOf>, mut commands: Commands) {
 struct Joined;
 
 fn spawn_players(
-    mut links: Query<
-        (
-            Entity,
-            &RemoteId,
-            &mut MessageReceiver<JoinRequest>,
-            &mut MessageSender<JoinRejected>,
-            Has<Joined>,
-        ),
-        (With<ClientOf>, With<Connected>),
+    links: Query<
+        (Entity, &RemoteId, &lobby::Member),
+        (With<ClientOf>, With<Connected>, Without<Joined>),
     >,
-    players: Query<(
-        Entity,
-        &PlayerState,
-        &PlayerColor,
-        Has<boltrunner_shared::protocol::BotPlayer>,
-    )>,
+    players: Query<&PlayerState>,
     round: Res<crate::matches::CurrentMatch>,
     settings: Res<crate::tuning::ServerSettings>,
-    catalog: Res<crate::characters::ServerCatalog>,
     mut commands: Commands,
 ) {
-    let mut occupied = Vec::new();
-    let mut occupied_colors = [false; PALETTE.len()];
-    let mut replaceable = [None; PALETTE.len()];
-    for (entity, state, color, bot) in &players {
-        if bot {
-            replaceable[color.0 as usize] = Some(entity);
-        }
-        occupied.push(state.position);
-        occupied_colors[color.0 as usize] = true;
+    if round.waiting {
+        return;
     }
-    for (entity, remote, mut requests, mut replies, already_joined) in &mut links {
-        let mut joined = already_joined;
-        for request in requests.receive() {
-            if joined {
-                continue;
-            }
-            if request.map != round.map || request.map_revision != round.map_revision {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "The server map changed. Reconnect before joining.".into(),
-                });
-                continue;
-            }
-            if !catalog.accepts(&request.character) {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "Choose an available character.".into(),
-                });
-                continue;
-            }
-            let name = match boltrunner_shared::nickname::validate(&request.nickname) {
-                Ok(name) => name,
-                Err(reason) => {
-                    replies.send::<LobbyChannel>(JoinRejected {
-                        reason: reason.into(),
-                    });
-                    continue;
-                }
-            };
-            let Some(color) = PlayerColor::new(request.color) else {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "Choose a valid color.".into(),
-                });
-                continue;
-            };
-            let humans = occupied_colors
-                .iter()
-                .enumerate()
-                .filter(|(index, used)| **used && replaceable[*index].is_none())
-                .count();
-            if humans >= arena::MAX_PLAYERS || humans >= PALETTE.len() {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "The server is full. Please try again later.".into(),
-                });
-                continue;
-            }
-            let color_index = color.0 as usize;
-            if occupied_colors[color_index] && replaceable[color_index].is_none() {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "This color is taken. Choose another.".into(),
-                });
-                continue;
-            }
-            // Reserve a human's color and capacity before committing any removal.
-            // Prefer the bot of that color; if only capacity is exhausted, yield
-            // another bot instead. Humans are never evicted for a new join.
-            let replacement = if let Some(bot) = replaceable[color_index] {
-                Some((color_index, bot))
-            } else if occupied.len() >= arena::MAX_PLAYERS {
-                replaceable
-                    .iter()
-                    .enumerate()
-                    .find_map(|(index, bot)| bot.map(|bot| (index, bot)))
-            } else {
-                None
-            };
-            if occupied.len() >= arena::MAX_PLAYERS && replacement.is_none() {
-                replies.send::<LobbyChannel>(JoinRejected {
-                    reason: "The server is full. Please try again later.".into(),
-                });
-                continue;
-            }
-            if let Some((index, bot)) = replacement {
-                replaceable[index] = None;
-                occupied_colors[index] = false;
-                commands.entity(bot).despawn();
-                if let Ok((_, state, _, _)) = players.get(bot) {
-                    if let Some(index) = occupied.iter().position(|p| *p == state.position) {
-                        occupied.swap_remove(index);
-                    }
-                }
-            }
-            let spawn_index = arena::choose_spawn(
-                rand::random::<u32>() as usize,
-                &occupied,
-                settings.values.simulation.spawn_separation,
-            );
-            let spawn = arena::spawn(spawn_index, settings.values.simulation);
-            let position = spawn.position;
-            occupied.push(position);
-            occupied_colors[color.0 as usize] = true;
-            let id = rand::random::<u64>();
-            commands.spawn((
-                PlayerId(id),
-                PlayerName(name.clone()),
-                boltrunner_shared::equipment::PlayerEquipment::default(),
-                boltrunner_shared::characters::PlayerCharacter(request.character),
-                color,
-                PlayerState {
-                    tuning: settings.values.simulation,
-                    health: boltrunner_shared::health::Health(
-                        settings.values.simulation.max_health as u16,
-                    ),
-                    jump: boltrunner_shared::protocol::JumpState {
-                        air_jumps_remaining: settings.values.simulation.air_jumps as u8,
-                        ..default()
-                    },
-                    dash: boltrunner_shared::protocol::DashState::new(settings.values.simulation),
-                    weapon: boltrunner_shared::weapon::WeaponState::new(settings.values.simulation),
-                    position,
-                    yaw: spawn.yaw,
-                    view_yaw_offset: spawn.yaw,
-                    spawn_index: spawn_index as u8,
-                    grounded: true,
-                    match_paused: round.results,
+    let mut occupied: Vec<_> = players.iter().map(|state| state.position).collect();
+    for (entity, remote, member) in &links {
+        if !member.in_match {
+            continue;
+        }
+        let color = member.player.color;
+        let name = &member.player.nickname;
+        let spawn_index = arena::choose_spawn(
+            rand::random::<u32>() as usize,
+            &occupied,
+            settings.values.simulation.spawn_separation,
+        );
+        let spawn = arena::spawn(spawn_index, settings.values.simulation);
+        let position = spawn.position;
+        occupied.push(position);
+        let id = rand::random::<u64>();
+        commands.spawn((
+            PlayerId(id),
+            PlayerName(name.clone()),
+            boltrunner_shared::equipment::PlayerEquipment::default(),
+            boltrunner_shared::characters::PlayerCharacter(member.character.clone()),
+            color,
+            PlayerState {
+                tuning: settings.values.simulation,
+                health: boltrunner_shared::health::Health(
+                    settings.values.simulation.max_health as u16,
+                ),
+                jump: boltrunner_shared::protocol::JumpState {
+                    air_jumps_remaining: settings.values.simulation.air_jumps as u8,
                     ..default()
                 },
-                Replicate::to_clients(NetworkTarget::All),
-                PredictionTarget::to_clients(NetworkTarget::Single(remote.0)),
-                InterpolationTarget::to_clients(NetworkTarget::AllExceptSingle(remote.0)),
-                ControlledBy {
-                    owner: entity,
-                    lifetime: Default::default(),
-                },
-            ));
-            commands.entity(entity).insert(Joined);
-            joined = true;
-            info!(
-                "Player {id:016x} ({name}) joined at {position} ({:?})",
-                remote.0
-            );
-        }
+                dash: boltrunner_shared::protocol::DashState::new(settings.values.simulation),
+                weapon: boltrunner_shared::weapon::WeaponState::new(settings.values.simulation),
+                position,
+                yaw: spawn.yaw,
+                view_yaw_offset: spawn.yaw,
+                spawn_index: spawn_index as u8,
+                grounded: true,
+                match_paused: round.results,
+                ..default()
+            },
+            Replicate::to_clients(NetworkTarget::All),
+            PredictionTarget::to_clients(NetworkTarget::Single(remote.0)),
+            InterpolationTarget::to_clients(NetworkTarget::AllExceptSingle(remote.0)),
+            ControlledBy {
+                owner: entity,
+                lifetime: Default::default(),
+            },
+        ));
+        commands.entity(entity).insert(Joined);
+        info!(
+            "Player {id:016x} ({name}) joined at {position} ({:?})",
+            remote.0
+        );
     }
 }
 
