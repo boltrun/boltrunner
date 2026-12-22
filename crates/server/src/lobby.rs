@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use boltrunner_shared::{
     PlayerId,
     inventory::GroundWeapon,
-    match_state::LobbyPlayer,
+    match_state::{LobbyPlayer, MatchMode},
     player_color::{PALETTE, PlayerColor},
     powerups::Pickup,
     protocol::{JoinRejected, JoinRequest, LobbyAction, LobbyAdmitted, LobbyChannel, LobbyCommand},
@@ -25,12 +25,15 @@ pub(crate) struct Member {
 }
 
 #[derive(Resource, Default)]
-struct StartRequests(Vec<u64>);
+struct RoundRequests {
+    start: Vec<u64>,
+    mode: Vec<(u64, MatchMode)>,
+}
 
 pub(crate) struct LobbyPlugin;
 impl Plugin for LobbyPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<StartRequests>()
+        app.init_resource::<RoundRequests>()
             .add_systems(PreUpdate, return_to_lobby.after(crate::matches::advance))
             .add_systems(
                 Update,
@@ -137,7 +140,7 @@ fn validate(
 fn receive(
     mut clients: Query<(Entity, &mut Member, &mut MessageReceiver<LobbyCommand>), ConnectedClient>,
     round: Res<CurrentMatch>,
-    mut starts: ResMut<StartRequests>,
+    mut requests: ResMut<RoundRequests>,
     mut commands: Commands,
 ) {
     for (entity, mut member, mut messages) in &mut clients {
@@ -147,8 +150,11 @@ fn receive(
             }
             match message.action {
                 LobbyAction::Ready(ready) if round.waiting => member.player.ready = ready,
-                LobbyAction::Start if round.waiting => starts.0.push(member.player.id),
-                LobbyAction::Ready(_) | LobbyAction::Start => (),
+                LobbyAction::Start if round.waiting => requests.start.push(member.player.id),
+                LobbyAction::SetMode(mode) if round.waiting => {
+                    requests.mode.push((member.player.id, mode))
+                }
+                LobbyAction::Ready(_) | LobbyAction::Start | LobbyAction::SetMode(_) => (),
                 LobbyAction::Leave => {
                     commands.entity(entity).remove::<Member>();
                     break;
@@ -159,18 +165,35 @@ fn receive(
 }
 
 fn start(
-    mut requests: ResMut<StartRequests>,
+    mut requests: ResMut<RoundRequests>,
     mut members: Query<&mut Member, ConnectedClient>,
     mut round: ResMut<CurrentMatch>,
     mut clock: ResMut<MatchClock>,
     settings: Res<ServerSettings>,
 ) {
-    if requests.0.is_empty() {
+    if requests.start.is_empty() && requests.mode.is_empty() {
         return;
     }
     let host = members.iter().map(|member| member.player.id).min();
-    let host_requested = host.is_some_and(|id| requests.0.contains(&id));
-    requests.0.clear();
+    let host_requested = host.is_some_and(|id| requests.start.contains(&id));
+    let mode = requests
+        .mode
+        .iter()
+        .rev()
+        .find(|(member, mode)| Some(*member) == host && mode.available_on(&round.map))
+        .map(|(_, mode)| *mode);
+    requests.start.clear();
+    requests.mode.clear();
+    if round.waiting
+        && let Some(mode) = mode
+        && mode != round.mode
+    {
+        round.mode = mode;
+        for mut member in &mut members {
+            member.player.ready = false;
+        }
+        return;
+    }
     if !round.waiting || !host_requested || members.iter().any(|member| !member.player.ready) {
         return;
     }
@@ -181,7 +204,7 @@ fn start(
     clock.restart(duration);
     round.waiting = false;
     round.remaining_seconds = duration.ceil() as u32;
-    info!("Match {} started", round.number);
+    info!("Match {} started ({})", round.number, round.mode.name());
 }
 
 type MatchEntities = Or<(

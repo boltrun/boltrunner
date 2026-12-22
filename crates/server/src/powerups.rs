@@ -19,7 +19,7 @@ pub fn collect(
     pickups: Query<(Entity, &Pickup)>,
     mut players: Query<(&PlayerId, &mut PlayerState)>,
 ) {
-    if round.waiting || round.results {
+    if round.waiting || round.results || !round.mode.allows_pickups() {
         return;
     }
     for (entity, pickup) in &pickups {
@@ -56,7 +56,7 @@ pub fn manage(
     fields: Query<Entity, With<boltrunner_shared::weapon::ShockField>>,
     players: Query<&PlayerState>,
 ) {
-    if round.waiting || round.results {
+    if round.waiting || round.results || !round.mode.allows_pickups() {
         for (entity, _) in &pickups {
             commands.entity(entity).despawn();
         }

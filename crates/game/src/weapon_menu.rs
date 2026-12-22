@@ -133,6 +133,7 @@ fn setup(mut commands: Commands) {
 fn hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     session: Res<Session>,
+    rounds: Query<&boltrunner_shared::match_state::MatchState>,
     debug: Res<crate::debug_menu::DebugMenu>,
     mut menu: ResMut<WeaponMenu>,
     maps: Res<crate::map_menu::MapMenu>,
@@ -144,6 +145,9 @@ fn hotkeys(
     }
     let previous = menu.open;
     if !session.is_playing()
+        || rounds
+            .single()
+            .is_ok_and(|round| !round.mode.allows_pickups())
         || debug.open
         || keys.just_pressed(KeyCode::F2)
         || keys.just_pressed(KeyCode::F1)

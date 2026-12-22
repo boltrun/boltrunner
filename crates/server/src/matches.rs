@@ -112,8 +112,9 @@ pub fn advance(
     if round.remaining_seconds != seconds {
         round.remaining_seconds = seconds;
     }
+    let tuning = round.mode.simulation(settings.values.simulation);
     for (id, name, color, mut player) in &mut players {
-        player.tuning = settings.values.simulation;
+        player.tuning = tuning;
         if player.match_paused != round.results {
             player.match_paused = round.results;
         }

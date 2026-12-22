@@ -148,6 +148,7 @@ fn spawn_players(
     if round.waiting {
         return;
     }
+    let tuning = round.mode.simulation(settings.values.simulation);
     let mut occupied: Vec<_> = players.iter().map(|state| state.position).collect();
     for (entity, remote, member) in &links {
         if !member.in_match {
@@ -158,9 +159,9 @@ fn spawn_players(
         let spawn_index = arena::choose_spawn(
             rand::random::<u32>() as usize,
             &occupied,
-            settings.values.simulation.spawn_separation,
+            tuning.spawn_separation,
         );
-        let spawn = arena::spawn(spawn_index, settings.values.simulation);
+        let spawn = arena::spawn(spawn_index, tuning);
         let position = spawn.position;
         occupied.push(position);
         let id = rand::random::<u64>();
@@ -171,16 +172,15 @@ fn spawn_players(
             boltrunner_shared::characters::PlayerCharacter(member.character.clone()),
             color,
             PlayerState {
-                tuning: settings.values.simulation,
-                health: boltrunner_shared::health::Health(
-                    settings.values.simulation.max_health as u16,
-                ),
+                mode: round.mode,
+                tuning,
+                health: boltrunner_shared::health::Health(tuning.max_health as u16),
                 jump: boltrunner_shared::protocol::JumpState {
-                    air_jumps_remaining: settings.values.simulation.air_jumps as u8,
+                    air_jumps_remaining: tuning.air_jumps as u8,
                     ..default()
                 },
-                dash: boltrunner_shared::protocol::DashState::new(settings.values.simulation),
-                weapon: boltrunner_shared::weapon::WeaponState::new(settings.values.simulation),
+                dash: boltrunner_shared::protocol::DashState::new(tuning),
+                weapon: boltrunner_shared::weapon::WeaponState::new(tuning),
                 position,
                 yaw: spawn.yaw,
                 view_yaw_offset: spawn.yaw,
@@ -220,9 +220,10 @@ fn simulate(
         Option<&lightyear::interpolation::plugin::InterpolationDelay>,
     )>,
 ) {
+    let tuning = round.mode.simulation(settings.values.simulation);
     for (id, mut state, input, control) in &mut players {
         // The settings snapshot rewinds with PlayerState on predicted clients.
-        state.tuning = settings.values.simulation;
+        state.tuning = tuning;
         let was_alive = state.death.is_none();
         let previous_shot = state.weapon.shot;
         movement::step(&mut state, &input.0);
