@@ -2,6 +2,7 @@
 pub mod arena;
 pub mod arsenal;
 pub mod characters;
+pub mod crystals;
 pub mod equipment;
 pub mod health;
 pub mod inventory;

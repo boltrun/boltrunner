@@ -25,6 +25,11 @@
     {
       "id": "sandstonequarter",
       "source": "sandstonequarter/source"
+    },
+    {
+      "id": "bottle_shipyard",
+      "source": "bottle_shipyard/source",
+      "importer": "import-voxel-map.py"
     }
   ]
 }

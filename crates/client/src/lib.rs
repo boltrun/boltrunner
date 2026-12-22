@@ -236,6 +236,7 @@ type SessionReplicas = Or<(
     With<boltrunner_shared::characters::CharacterCatalog>,
     With<boltrunner_shared::inventory::GroundWeapon>,
     With<boltrunner_shared::weapon::ShockField>,
+    With<boltrunner_shared::crystals::Crystal>,
 )>;
 
 pub fn update_session(

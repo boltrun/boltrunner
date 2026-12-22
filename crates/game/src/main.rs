@@ -2,6 +2,7 @@ mod arsenal;
 mod baked_material;
 mod character_menu;
 mod characters;
+mod crystals;
 mod debug_menu;
 #[cfg(target_arch = "wasm32")]
 mod direct_output;
@@ -54,6 +55,7 @@ fn main() -> AppExit {
         .add_plugins(world_weapon::WorldWeaponsPlugin)
         .add_plugins(map_menu::MapMenuPlugin)
         .add_plugins(map_decor::MapDecorPlugin)
+        .add_plugins(crystals::CrystalVisualsPlugin)
         .add_plugins(inventory::InventoryVisualsPlugin)
         .add_plugins(zipline::ZiplineVisualPlugin)
         .add_plugins(projectile_visual::ProjectileVisualPlugin)

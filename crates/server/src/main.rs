@@ -5,6 +5,7 @@ mod bots;
 mod build_check;
 mod characters;
 mod combat;
+mod crystals;
 mod equipment;
 mod history;
 mod inventory;
@@ -82,6 +83,7 @@ fn main() {
                 history::capture_after,
                 powerups::collect,
                 powerups::manage,
+                crystals::maintain,
                 arsenal::resolve_shots,
                 arsenal::advance_projectiles,
                 arsenal::advance_effects,

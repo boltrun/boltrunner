@@ -28,6 +28,8 @@ pub struct MapData {
     #[serde(default)]
     pub windmills: Vec<Windmill>,
     pub windmill_mesh: Option<DecorMesh>,
+    #[serde(default)]
+    pub crystals: Vec<crate::crystals::CrystalSpawn>,
 }
 
 #[derive(Deserialize)]
