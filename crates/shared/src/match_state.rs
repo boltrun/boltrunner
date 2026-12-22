@@ -26,7 +26,11 @@ impl MatchMode {
     }
 
     pub fn available_on(self, map: &str) -> bool {
-        self == Self::Deathmatch || matches!(map, "stormkeep" | "skyfracture" | "spillway")
+        self == Self::Deathmatch
+            || matches!(
+                map,
+                "stormkeep" | "skyfracture" | "spillway" | "bottle_shipyard"
+            )
     }
 
     pub fn allows_pickups(self) -> bool {

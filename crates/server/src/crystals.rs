@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use boltrunner_shared::{crystals::Crystal, level};
+use boltrunner_shared::{crystals::Crystal, level, match_state::MatchMode};
 use lightyear::prelude::*;
 
 use crate::matches::CurrentMatch;
@@ -13,7 +13,8 @@ pub fn maintain(
     mut crystals: Query<(Entity, &mut Crystal, &mut RespawnTicks)>,
     mut active_map: Local<Option<(u64, u64)>>,
 ) {
-    let identity = (!round.waiting && !round.results).then_some((round.map_revision, round.number));
+    let identity = (!round.waiting && !round.results && round.mode == MatchMode::Deathmatch)
+        .then_some((round.map_revision, round.number));
     if *active_map != identity {
         for (entity, ..) in &mut crystals {
             commands.entity(entity).despawn();
