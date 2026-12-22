@@ -37,7 +37,7 @@ pub fn collect(
         Option<&crate::bots::BotLootIntent>,
     )>,
 ) {
-    if round.results {
+    if round.waiting || round.results || !round.mode.allows_pickups() {
         return;
     }
     let mut claimed = HashSet::new();

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use boltrunner_client::{ControlLobby, Session, SessionPhase};
 use boltrunner_shared::{
     level,
-    match_state::{LobbyPlayer, MatchState},
+    match_state::{LobbyPlayer, MatchMode, MatchState},
     protocol::LobbyAction,
 };
 
@@ -23,17 +23,19 @@ struct Screen;
 #[derive(Component)]
 struct Roster;
 #[derive(Component)]
-struct Summary;
-#[derive(Component)]
-struct MapName;
+enum Label {
+    Summary,
+    MapName,
+    Mode,
+    Ready,
+}
 #[derive(Component, Clone, Copy)]
 enum ButtonAction {
+    Mode(MatchMode),
     Ready,
     Start,
     Leave,
 }
-#[derive(Component)]
-struct ReadyLabel;
 
 const BUTTON_COLOR: Color = Color::srgb(0.09, 0.16, 0.21);
 const PRIMARY_COLOR: Color = Color::srgb(0.12, 0.4, 0.46);
@@ -60,7 +62,7 @@ fn setup(mut commands: Commands) {
                 width: px(560),
                 max_width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(12),
+                row_gap: px(8),
                 ..default()
             })
             .with_children(|panel| {
@@ -70,21 +72,32 @@ fn setup(mut commands: Commands) {
                 ));
                 panel.spawn((
                     Text::new(""),
-                    MapName,
+                    Label::MapName,
                     TextColor(Color::srgb(0.58, 0.75, 0.79)),
                 ));
+                panel.spawn((Text::new(""), Label::Mode));
+                panel
+                    .spawn(Node {
+                        column_gap: px(8),
+                        ..default()
+                    })
+                    .with_children(|choices| {
+                        for mode in [MatchMode::Deathmatch, MatchMode::Instagib] {
+                            choices.spawn(button(ButtonAction::Mode(mode), Text::new(mode.name())));
+                        }
+                    });
                 panel.spawn((
                     Roster,
                     Node {
                         flex_direction: FlexDirection::Column,
-                        row_gap: px(3),
+                        row_gap: px(2),
                         ..default()
                     },
                 ));
-                panel.spawn((Text::new(""), Summary));
+                panel.spawn((Text::new(""), Label::Summary));
                 panel.spawn(button(
                     ButtonAction::Ready,
-                    (Text::new("Ready"), ReadyLabel),
+                    (Text::new("Ready"), Label::Ready),
                 ));
                 panel.spawn(button(ButtonAction::Start, Text::new("Start match")));
                 panel.spawn(button(ButtonAction::Leave, Text::new("Leave lobby")));
@@ -93,13 +106,16 @@ fn setup(mut commands: Commands) {
 }
 
 fn button(action: ButtonAction, label: impl Bundle) -> impl Bundle {
+    let mode_choice = matches!(action, ButtonAction::Mode(_));
     (
         Button,
         action,
         Node {
-            min_height: px(42),
+            min_height: px(38),
             padding: UiRect::horizontal(px(14)),
             align_items: AlignItems::Center,
+            flex_grow: if mode_choice { 1.0 } else { 0.0 },
+            flex_basis: if mode_choice { px(0) } else { Val::Auto },
             ..default()
         },
         BackgroundColor(BUTTON_COLOR),
@@ -125,6 +141,14 @@ fn interact(
         .filter(|(interaction, _)| **interaction == Interaction::Pressed)
     {
         let action = match action {
+            ButtonAction::Mode(mode)
+                if round.waiting
+                    && round.lobby.first().is_some_and(|host| host.id == id)
+                    && *mode != round.mode
+                    && mode.available_on(&round.map) =>
+            {
+                Some(LobbyAction::SetMode(*mode))
+            }
             ButtonAction::Ready if round.waiting => {
                 player.map(|player| LobbyAction::Ready(!player.ready))
             }
@@ -148,10 +172,7 @@ fn present(
         (&ButtonAction, &Interaction, &mut Node, &mut BackgroundColor),
         Without<Screen>,
     >,
-    mut labels: Query<
-        (&mut Text, Has<MapName>, Has<ReadyLabel>),
-        Or<(With<MapName>, With<Summary>, With<ReadyLabel>)>,
-    >,
+    mut labels: Query<(&mut Text, &Label)>,
     mut previous: Local<(Option<u64>, Vec<LobbyPlayer>)>,
 ) {
     if session.phase != SessionPhase::Lobby {
@@ -187,7 +208,7 @@ fn present(
                     };
                     list.spawn((
                         Node {
-                            min_height: px(31),
+                            min_height: px(27),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::SpaceBetween,
                             column_gap: px(10),
@@ -205,6 +226,15 @@ fn present(
     }
     for (action, interaction, mut node, mut color) in &mut buttons {
         let (visible, enabled, base) = match action {
+            ButtonAction::Mode(mode) => (
+                round.waiting && host && MatchMode::Instagib.available_on(&round.map),
+                true,
+                if *mode == round.mode {
+                    PRIMARY_COLOR
+                } else {
+                    BUTTON_COLOR
+                },
+            ),
             ButtonAction::Ready => (round.waiting, player.is_some(), PRIMARY_COLOR),
             ButtonAction::Start => (round.waiting && host, can_start, PRIMARY_COLOR),
             ButtonAction::Leave => (true, true, BUTTON_COLOR),
@@ -228,23 +258,22 @@ fn present(
             color.0 = background;
         }
     }
-    for (mut text, map, ready) in &mut labels {
-        let label = if map {
-            level::data().name.as_str()
-        } else if ready {
-            if player.is_some_and(|member| member.ready) {
-                "Cancel ready"
-            } else {
-                "Ready"
+    for (mut text, kind) in &mut labels {
+        let label = match kind {
+            Label::MapName => level::data().name.as_str(),
+            Label::Mode => {
+                let mode = format!("{} · {}", round.mode.name(), round.mode.description());
+                if text.0 != mode {
+                    text.0 = mode;
+                }
+                continue;
             }
-        } else if !round.waiting {
-            "Match in progress. Waiting for the next round."
-        } else if can_start {
-            "Everyone is ready."
-        } else if host {
-            "You can start once everyone is ready."
-        } else {
-            "The host starts once everyone is ready."
+            Label::Ready if player.is_some_and(|member| member.ready) => "Cancel ready",
+            Label::Ready => "Ready",
+            Label::Summary if !round.waiting => "Match in progress. Waiting for the next round.",
+            Label::Summary if can_start => "Everyone is ready.",
+            Label::Summary if host => "You can start once everyone is ready.",
+            Label::Summary => "The host starts once everyone is ready.",
         };
         if text.0 != label {
             text.0 = label.into();

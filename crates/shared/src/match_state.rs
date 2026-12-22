@@ -3,6 +3,47 @@ use crate::player_color::PlayerColor;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Reflect, Serialize, Deserialize)]
+pub enum MatchMode {
+    #[default]
+    Deathmatch,
+    Instagib,
+}
+
+impl MatchMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Deathmatch => "Deathmatch",
+            Self::Instagib => "Instagib",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Deathmatch => "Free-for-all with weapon and power-up pickups.",
+            Self::Instagib => "Pistols only. One hit kills.",
+        }
+    }
+
+    pub fn available_on(self, map: &str) -> bool {
+        self == Self::Deathmatch || map == "stormkeep"
+    }
+
+    pub fn allows_pickups(self) -> bool {
+        self == Self::Deathmatch
+    }
+
+    pub fn simulation(
+        self,
+        mut tuning: crate::tuning::SimulationTuning,
+    ) -> crate::tuning::SimulationTuning {
+        if self == Self::Instagib {
+            tuning.projectile_damage = u16::MAX.into();
+        }
+        tuning
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KillEntry {
     pub killer: Option<String>,
@@ -36,6 +77,7 @@ pub struct MatchState {
     pub map_revision: u64,
     pub number: u64,
     pub waiting: bool,
+    pub mode: MatchMode,
     pub lobby: Vec<LobbyPlayer>,
     pub results: bool,
     pub remaining_seconds: u32,
@@ -49,6 +91,7 @@ impl Default for MatchState {
             map_revision: 0,
             number: 1,
             waiting: true,
+            mode: MatchMode::default(),
             lobby: Vec::new(),
             results: false,
             remaining_seconds: crate::tuning::MatchTuning::default().match_duration.ceil() as u32,

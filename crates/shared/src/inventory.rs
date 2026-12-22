@@ -86,7 +86,7 @@ pub fn commands(state: &mut PlayerState, input: &PlayerInput) {
     let previous = w.active_slot;
     let previous_kind = w.selected;
     let manual = change && w.held(input.slot).is_some();
-    if developer {
+    if developer && state.mode.allows_pickups() {
         w.reload_ticks = 0;
         w.reload_total_ticks = 0;
         if input.dev_weapon == WeaponKind::Pistol {

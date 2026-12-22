@@ -182,11 +182,11 @@ fn balance(
             occupied.push(state.position);
         }
     }
+    let sim = round.mode.simulation(settings.values.simulation);
     for _ in bots.len()..desired {
         let Some(color) = colors.iter().rposition(|used| !used) else {
             break;
         };
-        let sim = settings.values.simulation;
         let index = arena::choose_spawn(
             rand::random::<u32>() as usize,
             &occupied,
@@ -198,6 +198,7 @@ fn balance(
         let name = available_name(&mut used_names, serial);
         let id = rand::random::<u64>();
         let state = PlayerState {
+            mode: round.mode,
             tuning: sim,
             position: spawn.position,
             yaw: spawn.yaw,

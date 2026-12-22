@@ -96,6 +96,7 @@ pub fn respawn(state: &mut PlayerState, input: &PlayerInput) {
     let index = (state.spawn_index as usize + 1) % level::data().spawns.len();
     let spawn = crate::arena::spawn(index, state.tuning);
     *state = PlayerState {
+        mode: state.mode,
         tuning: state.tuning,
         health: crate::health::Health(state.tuning.max_health as u16),
         position: spawn.position,

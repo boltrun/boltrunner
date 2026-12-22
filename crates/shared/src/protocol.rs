@@ -35,6 +35,7 @@ pub struct LobbyAdmitted {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LobbyAction {
     Ready(bool),
+    SetMode(crate::match_state::MatchMode),
     Start,
     Leave,
 }
@@ -61,6 +62,7 @@ pub struct LobbyChannel;
 /// Feet position, planar/vertical velocity and body yaw. Presentation never writes this state.
 #[derive(Component, Serialize, Deserialize, Clone, Debug, PartialEq, Reflect, Default)]
 pub struct PlayerState {
+    pub mode: crate::match_state::MatchMode,
     pub tuning: crate::tuning::SimulationTuning,
     pub position: Vec3,
     pub velocity: Vec2,
@@ -151,6 +153,7 @@ impl Ease for PlayerState {
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
             Self {
+                mode: if t >= 1.0 { end.mode } else { start.mode },
                 tuning: if t >= 1.0 { end.tuning } else { start.tuning },
                 position: start.position.lerp(end.position, t),
                 velocity: start.velocity.lerp(end.velocity, t),

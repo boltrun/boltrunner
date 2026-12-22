@@ -290,7 +290,11 @@ fn weapon_status(
     *elapsed = 0.0;
     use std::fmt::Write;
     let mut text = String::new();
-    for slot in 0..3 {
+    if !state.mode.allows_pickups() {
+        let _ = writeln!(text, "{}", state.mode.name());
+    }
+    let slots = if state.mode.allows_pickups() { 3 } else { 1 };
+    for slot in 0..slots {
         let contents = state
             .weapon
             .held(slot)
